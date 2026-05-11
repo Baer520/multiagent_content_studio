@@ -1,0 +1,34 @@
+defaults:
+  provider_priority:
+    - deepseek
+    - qwen
+    - doubao
+    - local
+  max_budget_usd: 1.00
+
+nodes:
+  query_planner:
+    primary_model: deepseek-v4-pro
+    fallback_model: qwen-plus
+    temperature: 0.1
+  context_grader:
+    primary_model: deepseek-v4-pro
+    fallback_model: qwen-plus
+    temperature: 0.0
+  outline_designer:
+    primary_model: qwen-plus
+    fallback_model: doubao-lite
+    temperature: 0.3
+  grounded_writer:
+    primary_model: qwen-plus
+    fallback_model: doubao-lite
+    temperature: 0.4
+  citation_verifier:
+    primary_model: qwen-flash
+    fallback_model: doubao-mini
+    temperature: 0.0
+  critic:
+    primary_model: deepseek-v4-pro
+    fallback_model: qwen-plus
+    temperature: 0.0
+

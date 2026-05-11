@@ -1,0 +1,16 @@
+agents:
+  ingestion:
+    enabled: true
+  query_planner:
+    enabled: true
+  retriever:
+    enabled: true
+  outline_designer:
+    enabled: true
+  grounded_writer:
+    enabled: true
+  citation_verifier:
+    enabled: true
+  critic:
+    enabled: false
+

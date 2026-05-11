@@ -1,0 +1,15 @@
+chunking:
+  chunk_size: 1000
+  chunk_overlap: 160
+  strategy: markdown_headers_then_recursive
+
+retrieval:
+  top_k: 5
+  score_threshold: 0.05
+
+vectorstore:
+  provider: milvus
+  collection_prefix: rag
+  local_fallback_dir: data/indexes
+  metric_type: COSINE
+

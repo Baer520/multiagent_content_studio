@@ -1,0 +1,22 @@
+cases:
+  - id: langgraph_stateful_workflows
+    question: "LangGraph 适合解决什么类型的 Agent 工作流问题？"
+    expected_sources:
+      - "langgraph_rag.md"
+    must_include_terms:
+      - "stateful"
+      - "workflows"
+  - id: grounded_generation_citations
+    question: "为什么 Grounded Generation 需要 citations？"
+    expected_sources:
+      - "langgraph_rag.md"
+    must_include_terms:
+      - "Citations"
+      - "hallucination"
+  - id: milvus_metadata_storage
+    question: "Milvus 在 RAG 系统中存储什么？"
+    expected_sources:
+      - "langgraph_rag.md"
+    must_include_terms:
+      - "embeddings"
+      - "metadata"
