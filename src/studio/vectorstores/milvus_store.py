@@ -5,7 +5,9 @@ import math
 import re
 from pathlib import Path
 
-from studio.models.schemas import Document, RetrievedChunk
+from langchain_core.documents import Document
+
+from studio.models.schemas import RetrievedChunk
 
 
 class LocalMilvusLikeStore:
@@ -16,12 +18,14 @@ class LocalMilvusLikeStore:
         self.index_dir.mkdir(parents=True, exist_ok=True)
 
     def upsert_documents(self, collection_name: str, documents: list[Document]) -> None:
+        # Phase 1 不接真实向量库，仍以 LangChain Document 作为输入边界；
+        # Phase 2 替换为 langchain_community / langchain_milvus VectorStore adapter。
         records = [
             {
                 "chunk_id": doc.metadata["chunk_id"],
-                "content": doc.content,
+                "content": doc.page_content,
                 "metadata": doc.metadata,
-                "tokens": sorted(_tokenize(doc.content)),
+                "tokens": sorted(_tokenize(doc.page_content)),
             }
             for doc in documents
         ]
@@ -31,6 +35,8 @@ class LocalMilvusLikeStore:
         )
 
     def search(self, collection_name: str, query: str, top_k: int = 5) -> list[RetrievedChunk]:
+        # 这里是本地词面检索 fallback，只用于无外部服务的 MVP 验证；
+        # 真实向量检索必须迁移到 LangChain 官方 VectorStore / Retriever 集成。
         path = self._collection_path(collection_name)
         if not path.exists():
             raise FileNotFoundError(f"Collection does not exist: {collection_name}")
@@ -75,4 +81,3 @@ def _cosine_like(left: set[str], right: set[str]) -> float:
         return 0.0
     overlap = len(left & right)
     return overlap / math.sqrt(len(left) * len(right))
-

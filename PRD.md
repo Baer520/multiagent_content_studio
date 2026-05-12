@@ -132,17 +132,17 @@ MVP 以 2-Step RAG 为基础，优先保证核心链路稳定可运行：
 └──────────────────────────────┬─────────────────────────────────┘
                                │
 ┌──────────────────────────────▼─────────────────────────────────┐
-│                       MVP RAG 编排层                            │
-│         ingest / retrieve / generate / verify / export text      │
+│              LangGraph-compatible MVP RAG 编排层                 │
+│       ingest / retrieve / generate / verify / export text        │
 └──────────────────────────────┬─────────────────────────────────┘
                                │
 ┌──────────────────────────────▼─────────────────────────────────┐
-│                         RAG 核心层                              │
+│                    LangChain-compatible RAG 核心层                │
 │            Ingestion │ Retrieve │ Generate │ Verify              │
 └──────────────────────────────┬─────────────────────────────────┘
                                │
 ┌──────────────────────────────▼─────────────────────────────────┐
-│                         知识库层                                │
+│               LangChain-compatible 知识库 adapter 层              │
 │       Markdown/TXT Loaders │ Text Splitters │ Local Store         │
 └──────────────────────────────┬─────────────────────────────────┘
                                │
@@ -153,6 +153,8 @@ MVP 以 2-Step RAG 为基础，优先保证核心链路稳定可运行：
 ```
 
 ### 5.2 目标架构
+
+目标态中，LangChain 负责表达 RAG building blocks，包括 loaders、splitters、retrievers、vector stores、chat models、prompts、runnables、tools 和 callbacks；LangGraph 负责表达状态机和条件流，包括 state、node、edge、conditional routing、loop、checkpoint 和 human-in-the-loop。Phase 1 的本地 fallback 只作为兼容 adapter 或 placeholder 存在，不作为长期自定义框架演进。
 
 ```text
 ┌────────────────────────────────────────────────────────────────┐
@@ -184,6 +186,7 @@ MVP 以 2-Step RAG 为基础，优先保证核心链路稳定可运行：
 ### 5.3 核心组件
 
 下表描述目标态组件；Phase 1 只启用文档加载、切分、本地检索、Grounded Writer、Citation Verifier 和基础 CLI。
+所有组件实现必须优先使用 LangChain / LangGraph 原生抽象，或保持可替换为这些抽象的 adapter 边界。
 
 | 组件 | 职责 | 技术选型 |
 |------|------|----------|
@@ -1083,6 +1086,7 @@ cases:
 交付项：
 
 - Markdown/TXT 文档加载和切分
+- LangChain `Document` 与 `RecursiveCharacterTextSplitter` 接入
 - 本地 fallback 检索存储，接口边界对齐未来 Milvus adapter
 - 本地 deterministic writer，接口边界对齐未来国产模型 Provider
 - 基础 Retriever
@@ -1095,6 +1099,7 @@ cases:
 
 - 新用户按 README 操作，10 分钟内能完成 `ingest -> create -> 看到带 citation 的文章`。
 - 能成功索引 `examples/docs` 下的测试文档。
+- loader 和 splitter 返回 LangChain `Document`，并保留 `source`、`section`、`chunk_id` metadata。
 - 用户输入主题后能检索出相关 chunks。
 - 生成文章至少包含 1 个 citation。
 - 每个 citation 的 `chunk_id` 必须存在于本次 retrieved chunks。
@@ -1102,6 +1107,7 @@ cases:
 - 最小 golden set 可重复运行，并检查每个问题是否命中预期文档或 chunk。
 - `python -m studio.main ingest --path examples/docs --collection langgraph_notes` 可运行成功。
 - `python -m studio.main create --topic "LangGraph Agentic RAG" --collection langgraph_notes` 可运行成功。
+- 不得新增绕开 LangChain / LangGraph 的长期自定义编排、模型、检索、向量库或工具抽象；Phase 1 fallback 必须保持 adapter / placeholder 定位。
 - 所有 P0 单元测试通过。
 
 ### Phase 2A: 真实向量检索基础设施

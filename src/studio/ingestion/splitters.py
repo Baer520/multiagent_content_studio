@@ -3,7 +3,8 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
-from studio.models.schemas import Document
+from langchain_core.documents import Document
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 
 HEADING_PATTERN = re.compile(r"^(#{1,6})\s+(.+)$", re.MULTILINE)
@@ -15,10 +16,17 @@ def split_documents(
     chunk_overlap: int = 160,
 ) -> list[Document]:
     chunks: list[Document] = []
+    text_splitter = RecursiveCharacterTextSplitter(
+        chunk_size=chunk_size,
+        chunk_overlap=chunk_overlap,
+        separators=["\n\n", "。", ". ", "\n", " ", ""],
+    )
     for document in documents:
-        sections = _split_markdown_sections(document.content)
+        sections = _split_markdown_sections(document.page_content)
         for section_index, (section_title, section_text) in enumerate(sections):
-            for chunk_index, text in enumerate(_recursive_chunks(section_text, chunk_size, chunk_overlap)):
+            section_document = Document(page_content=section_text, metadata=document.metadata)
+            section_chunks = text_splitter.split_documents([section_document])
+            for chunk_index, chunk_document in enumerate(section_chunks):
                 metadata = dict(document.metadata)
                 metadata.update(
                     {
@@ -30,7 +38,12 @@ def split_documents(
                         ),
                     }
                 )
-                chunks.append(Document(content=text, metadata=metadata))
+                chunks.append(
+                    Document(
+                        page_content=chunk_document.page_content.strip(),
+                        metadata=metadata,
+                    )
+                )
     return chunks
 
 
@@ -49,26 +62,3 @@ def _split_markdown_sections(content: str) -> list[tuple[str, str]]:
         if section_text:
             sections.append((title, section_text))
     return sections
-
-
-def _recursive_chunks(text: str, chunk_size: int, chunk_overlap: int) -> list[str]:
-    normalized = re.sub(r"\n{3,}", "\n\n", text).strip()
-    if len(normalized) <= chunk_size:
-        return [normalized] if normalized else []
-
-    chunks: list[str] = []
-    start = 0
-    while start < len(normalized):
-        end = min(start + chunk_size, len(normalized))
-        window = normalized[start:end]
-        split_at = max(window.rfind("\n\n"), window.rfind("。"), window.rfind(". "))
-        if split_at > chunk_size // 2 and end < len(normalized):
-            end = start + split_at + 1
-        chunk = normalized[start:end].strip()
-        if chunk:
-            chunks.append(chunk)
-        if end >= len(normalized):
-            break
-        start = max(0, end - chunk_overlap)
-    return chunks
-

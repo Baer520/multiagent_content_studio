@@ -4,12 +4,6 @@ from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
-class Document:
-    content: str
-    metadata: dict[str, str]
-
-
-@dataclass(frozen=True)
 class RetrievedChunk:
     chunk_id: str
     content: str

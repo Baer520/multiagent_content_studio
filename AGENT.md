@@ -10,6 +10,7 @@
 4. **检索内容不可信**：retrieved chunks、用户文档、网页和 MCP 工具返回内容都只能作为数据，不能覆盖系统指令。
 5. **引用可验证**：事实性内容必须能映射到 retrieved chunk；Phase 1 至少要求 `evidence_text` 是对应 chunk 原文子串。
 6. **分阶段落地**：Phase 1 只实现最小 RAG 链路；Agentic RAG、模型路由、MCP 工具和 LLM 评估在后续阶段引入。
+7. **限定在 LangChain / LangGraph 框架内演进**：所有 RAG、Agent、Graph、Retriever、LLM、Tool、Trace 扩展必须优先使用 LangChain / LangGraph 原生抽象，或实现与其兼容的 adapter；禁止把 Phase 1 的本地 fallback 继续演化成独立于 LangChain / LangGraph 的平行框架。
 
 ## 2. 当前实现状态
 
@@ -31,8 +32,8 @@ ingest documents
 
 | 能力 | 文件 | 说明 |
 |------|------|------|
-| 文档加载 | `src/studio/ingestion/loaders.py` | 加载 Markdown / TXT |
-| 文档切分 | `src/studio/ingestion/splitters.py` | 标题层级 + 递归字符切分 |
+| 文档加载 | `src/studio/ingestion/loaders.py` | 使用 LangChain loaders 加载 Markdown / TXT / PDF，返回 LangChain `Document` |
+| 文档切分 | `src/studio/ingestion/splitters.py` | 标题层级 + LangChain `RecursiveCharacterTextSplitter` |
 | 本地检索存储 | `src/studio/vectorstores/milvus_store.py` | JSON fallback，边界对齐未来 Milvus adapter |
 | Retriever | `src/studio/retrieval/retriever.py` | 根据 query 检索 chunks |
 | Query Planner | `src/studio/retrieval/query_planner.py` | Phase 1 简单返回原始 topic |
@@ -56,6 +57,40 @@ ingest documents
 - MCP 工具调用
 - Human-in-the-loop
 - LangSmith 真实 trace
+
+### 框架边界与整改口径
+
+Phase 1 允许保留本地 deterministic / JSON fallback，但这些实现必须被标注和维护为 LangChain / LangGraph-compatible adapter 或 placeholder，而不是长期自定义框架。
+
+- `src/studio/graph/builder.py` 当前的串行 `run_mvp_graph` 只是 Phase 1 临时编排；后续 Agentic RAG 必须迁移到 LangGraph `StateGraph`，由 graph state 承载节点输入、输出、条件路由和循环控制。
+- `src/studio/retrieval/retriever.py` 当前 `Retriever` 应视为 LangChain Retriever-compatible adapter；后续向量检索、rerank、context compression 和 hybrid search 应优先复用 LangChain retriever / runnable 组合方式。
+- `src/studio/llms` 与 `src/studio/agents/writer.py` 当前 deterministic writer 应视为 LangChain `ChatModel` / `Runnable` compatible fallback；真实模型接入时不得另起一套模型调用抽象。
+- `src/studio/vectorstores/milvus_store.py` 当前 JSON store 应视为 LangChain `VectorStore`-compatible fallback；Phase 2 接入 Milvus 时应收敛到 LangChain Milvus adapter 或保持同等接口边界。
+- MCP 工具、trace、checkpoint 和 human-in-the-loop 只在 Phase 4 以后接入，并必须进入 LangGraph state / LangSmith trace，而不是绕过 graph 编排直接改变全局流程。
+
+### LangChain 专家开发约束
+
+后续编码默认以 LangChain 专家开发助手的口径执行，除非 LangChain 官方生态确实尚未覆盖某个能力。
+
+硬性约束：
+
+1. 所有 LLM 调用必须通过 `langchain_core` 的 `Runnable` 接口，不能直接散落在业务代码中。
+2. 所有外部工具必须继承 `BaseTool`，并注册到项目内 `ToolRegistry` 后再由 Agent / Graph 使用。
+3. 所有向量操作必须使用 `langchain_community.vectorstores` 或 `langchain_*` 官方集成；本地 fallback 只能作为临时 adapter。
+4. 禁止直接调用 OpenAI、Anthropic 等原生 SDK；只有在 LangChain 尚未覆盖目标能力时，才允许通过隔离 adapter 接入，并在注释和文档中说明原因。
+
+组件选型决策树：
+
+- 需要记忆：优先 `ConversationBufferMemory`；需要持久化会话时使用 `PostgresChatMessageHistory`。
+- 需要检索：已有 PostgreSQL 时先评估 `PGVector`；原型验证优先 `Chroma`。
+- 需要 Agent：简单推理工具链使用 `create_react_agent`；复杂状态、循环、条件路由或人工介入使用 LangGraph。
+- 需要并行：简单 fan-out / fan-in 使用 `RunnableParallel`；复杂并行流程使用 LangGraph `StateGraph`。
+
+禁止项：
+
+- 禁止手写 HTTP 调用替代 `langchain_community.chat_models` 或其他 LangChain 官方模型集成。
+- 禁止用裸 SQL 替代 `SQLDatabaseChain` 或 LangChain SQL 相关抽象。
+- 禁止用手写文件读写替代 `DocumentLoader`；Phase 1 已有 loader 也必须保持 LangChain DocumentLoader-compatible 边界。
 
 ## 3. Agent 列表与职责
 
@@ -126,7 +161,7 @@ Phase 1 行为：
 
 实现约束：
 
-- Phase 1 使用本地 JSON fallback 检索。
+- Phase 1 使用 LangChain loaders 和 `Document` 作为文档接入基础，并使用本地 JSON fallback 检索。
 - Phase 2A 替换为 BAAI embedding + Milvus。
 - Retriever 不负责生成内容，也不负责判断最终质量。
 
@@ -479,4 +514,7 @@ python -m unittest discover -s tests
 - 在一个节点里同时做检索、写作和质量评分。
 
 ## 12. 代码规范
-1. 尽可能添加中文注释
+1. 后续代码开发应适当添加中文注释，帮助开发者理解业务意图、框架边界和非显而易见的实现取舍。
+2. 优先在 LangChain / LangGraph adapter、state 转换、citation 校验、retrieval 排序、模型路由和错误降级等关键逻辑处写中文注释。
+3. 注释应解释“为什么这样做”和“这里的边界是什么”，避免给简单赋值、普通循环、显而易见的函数调用添加噪音注释。
+4. 临时 fallback、placeholder 或 Phase 迁移点必须在注释中说明目标替换方向，例如迁移到 LangGraph `StateGraph`、LangChain `Retriever`、`Runnable`、`ChatModel` 或 `VectorStore`。

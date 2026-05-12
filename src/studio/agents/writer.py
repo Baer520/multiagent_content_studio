@@ -9,5 +9,5 @@ class GroundedWriter:
         self.model_router = model_router
 
     def write(self, topic: str, chunks: list[RetrievedChunk]) -> tuple[str, list[Citation]]:
-        return self.model_router.generate_article(topic, chunks)
-
+        # 所有生成调用都经由 LangChain Runnable invoke，避免业务层直接绑定具体模型实现。
+        return self.model_router.invoke({"topic": topic, "chunks": chunks})

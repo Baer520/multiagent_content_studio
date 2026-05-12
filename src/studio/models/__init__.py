@@ -1,7 +1,6 @@
 from studio.models.schemas import (
     ArticleResult,
     Citation,
-    Document,
     IngestReport,
     QualityScores,
     RetrievedChunk,
@@ -10,9 +9,7 @@ from studio.models.schemas import (
 __all__ = [
     "ArticleResult",
     "Citation",
-    "Document",
     "IngestReport",
     "QualityScores",
     "RetrievedChunk",
 ]
-

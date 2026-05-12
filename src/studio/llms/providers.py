@@ -1,13 +1,29 @@
 from __future__ import annotations
 
+from typing import Any
+
+from langchain_core.runnables import Runnable, RunnableConfig
+
 from studio.models.schemas import Citation, RetrievedChunk
 
 
-class LocalDraftProvider:
+class LocalDraftProvider(Runnable[dict[str, Any], tuple[str, list[Citation]]]):
     provider_name = "local"
     model_name = "deterministic-fallback"
 
+    def invoke(
+        self,
+        input: dict[str, Any],
+        config: RunnableConfig | None = None,
+        **kwargs: Any,
+    ) -> tuple[str, list[Citation]]:
+        topic = str(input["topic"])
+        chunks = input.get("chunks", [])
+        return self.generate_article(topic, list(chunks))
+
     def generate_article(self, topic: str, chunks: list[RetrievedChunk]) -> tuple[str, list[Citation]]:
+        # Phase 1 使用 deterministic fallback 保证测试稳定；后续真实模型必须替换为
+        # LangChain ChatModel / Runnable，而不是在业务代码里直接调用模型 SDK。
         lines = [f"# {topic}", "", "## Key Findings"]
         citations: list[Citation] = []
         for index, chunk in enumerate(chunks, start=1):
