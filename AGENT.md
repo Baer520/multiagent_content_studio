@@ -494,7 +494,9 @@ python -c "from studio.studio import ContentStudio; from studio.evaluation.golde
 4. Phase 1 代码不要依赖真实外部服务。
 5. 对外部模型、Milvus、LangSmith、MCP 的接入都应通过 adapter 边界实现。
 6. 运行产物不要提交，例如 `data/indexes/*.json`。
-7. 对 citation 相关改动必须跑：
+7. 新增测试默认使用中文或中英混合案例；只有验证 LangChain / LangGraph 专有英文术语、文件格式或兼容性边界时，才优先保留英文样例。
+8. 测试样例应优先覆盖中文文档、中文 query/topic、中文 citation claim、中文 `evidence_text` 子串匹配，以及中文标点和中英混排切分。
+9. 对 citation 相关改动必须跑：
 
 ```powershell
 $env:PYTHONPATH='src'

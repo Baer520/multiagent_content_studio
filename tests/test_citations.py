@@ -6,8 +6,8 @@ from studio.models.schemas import Citation, RetrievedChunk
 
 class CitationTests(unittest.TestCase):
     def test_valid_citation_passes(self):
-        chunks = [RetrievedChunk("c1", "LangGraph supports stateful workflows.", 1.0, {}, "source.md")]
-        citations = [Citation("C1", "c1", "claim", "source.md", "stateful workflows")]
+        chunks = [RetrievedChunk("c1", "LangGraph 适合有状态工作流编排。", 1.0, {}, "source.md")]
+        citations = [Citation("C1", "c1", "LangGraph 能编排有状态流程", "source.md", "有状态工作流")]
         self.assertTrue(verify_citations(citations, chunks))
 
     def test_missing_citation_fails(self):
@@ -21,8 +21,8 @@ class CitationTests(unittest.TestCase):
         self.assertFalse(verify_citations(citations, chunks))
 
     def test_citation_evidence_must_be_in_chunk_content(self):
-        chunks = [RetrievedChunk("c1", "LangGraph supports stateful workflows.", 1.0, {}, "source.md")]
-        citations = [Citation("C1", "c1", "claim", "source.md", "unrelated evidence")]
+        chunks = [RetrievedChunk("c1", "引用校验要求 evidence_text 来自原始 chunk。", 1.0, {}, "source.md")]
+        citations = [Citation("C1", "c1", "引用必须可追溯", "source.md", "不相关证据")]
         self.assertFalse(verify_citations(citations, chunks))
 
 
