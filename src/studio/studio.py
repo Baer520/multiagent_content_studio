@@ -30,7 +30,12 @@ class ContentStudio:
 
     def ingest_documents(self, path: str | Path, collection_name: str) -> IngestReport:
         documents, pdf_reports, failed_documents = load_documents_with_report(path)
-        chunks = split_documents(documents, self.config.chunk_size, self.config.chunk_overlap)
+        chunks = split_documents(
+            documents,
+            self.config.chunk_size,
+            self.config.chunk_overlap,
+            strategy=self.config.chunking_strategy,
+        )
         self.store.upsert_documents(collection_name, chunks)
         return IngestReport(
             collection_name=collection_name,

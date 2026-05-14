@@ -32,6 +32,7 @@ class ConfigEnvTests(unittest.TestCase):
                         "RERANKER_MODEL_NAME=BAAI/bge-reranker-base",
                         "RERANKER_TOP_N=4",
                         "RERANKER_CANDIDATE_MULTIPLIER=3",
+                        "CHUNKING_STRATEGY=semantic",
                     ]
                 ),
                 encoding="utf-8",
@@ -61,6 +62,7 @@ class ConfigEnvTests(unittest.TestCase):
             self.assertEqual(config.reranker_model_name, "BAAI/bge-reranker-base")
             self.assertEqual(config.reranker_top_n, 4)
             self.assertEqual(config.reranker_candidate_multiplier, 3)
+            self.assertEqual(config.chunking_strategy, "semantic")
 
     def test_environment_variables_override_dotenv_values(self):
         with tempfile.TemporaryDirectory() as tmp:
