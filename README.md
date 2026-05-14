@@ -2,7 +2,7 @@
 
 基于 `PRD.md` 初始化的 LangChain / LangGraph / RAG 内容创作实战项目。
 
-当前代码已完成 **Phase 1 MVP 链路**，并推进到 **Phase 2A/2B/2C/3A/3B**：本地 JSON fallback 与真实 Milvus + BGE embedding 可以通过 `.env` 切换，生成侧默认保持 deterministic，可通过配置 opt-in 接入 DeepSeek，并支持本地任务持久化、`status` / `export`、metadata-only trace、PDF 解析质量报告、rules-only 质量评估闭环和 opt-in BGE reranker。
+当前代码已完成 **Phase 1 MVP 链路**，并推进到 **Phase 2A/2B/2C/3A/3B/3C**：本地 JSON fallback 与真实 Milvus + BGE embedding 可以通过 `.env` 切换，生成侧默认保持 deterministic，可通过配置 opt-in 接入 DeepSeek，并支持本地任务持久化、`status` / `export`、metadata-only trace、PDF 解析质量报告、rules-only 质量评估闭环、opt-in BGE reranker 和 opt-in semantic chunking A/B 评估。
 
 ## 当前能力
 
@@ -21,6 +21,7 @@
 13. `ingest` 会为 PDF 返回解析报告，记录页数、空白页、失败文件和 PDF chunk 的 page/section metadata。
 14. `create` 会输出 citation report、context grade 和 quality report，`status` / `export` 可查看质量摘要和评估结论。
 15. 设置 `RERANKER_PROVIDER=bge` 后，`create` 会在检索候选 chunks 后执行 BGE rerank，并保存 metadata-only rerank summary。
+16. 设置 `CHUNKING_STRATEGY=semantic` 后，`ingest` 会使用 deterministic semantic chunking，并可通过 Python API 对比 recursive 与 semantic 两种切分策略。
 
 ## 快速开始
 
@@ -58,6 +59,7 @@ MODEL_PROVIDER=local
 MODEL_MAX_RETRIES=2
 RUNS_DIR=data/runs
 TRACE_MODE=metadata_only
+CHUNKING_STRATEGY=recursive
 RERANKER_PROVIDER=none
 RERANKER_MODEL_NAME=BAAI/bge-reranker-base
 RERANKER_TOP_N=5
@@ -100,6 +102,8 @@ Phase 3A 的质量评估是 deterministic rules-only，不调用 LLM Judge。`cr
 
 Phase 3B 的 reranker 默认关闭。设置 `RERANKER_PROVIDER=bge` 后，检索会先按 `RERANKER_CANDIDATE_MULTIPLIER` 扩大候选数，再用 `RERANKER_MODEL_NAME` 指定的 BGE CrossEncoder 重排，并返回 `RERANKER_TOP_N` 条。reranker 失败时会降级到原 score 排序，并在 `rerank_summary` 中记录 fallback；summary 不记录 query、chunk 原文或密钥。
 
+Phase 3C 的 semantic chunking 默认关闭。`CHUNKING_STRATEGY=recursive` 保持既有 `RecursiveCharacterTextSplitter` 行为；`CHUNKING_STRATEGY=semantic` 会按段落主题漂移进行 deterministic semantic grouping，再保留 `section`、`chunk_id`、PDF page 等 metadata，并额外写入 `chunking_strategy`。A/B 评估可通过 `studio.evaluation.compare_chunking_strategies(...)` 在本地 JSON store 中分别索引 recursive/semantic collection，并返回每种策略的 chunk 数、golden set 结果和 winner。
+
 ## 项目结构
 
 - `PRD.md`：产品需求、阶段规划和验收标准。
@@ -118,7 +122,7 @@ Phase 3B 的 reranker 默认关闭。设置 `RERANKER_PROVIDER=bge` 后，检索
 - `src/studio/llms`：模型路由器和 deterministic fallback provider。
 - `src/studio/runs.py`：本地 JSON run store 与 Markdown export。
 - `src/studio/graph`：Phase 1 MVP 编排流程。
-- `src/studio/evaluation`：golden set 与 retrieval parity 评估工具。
+- `src/studio/evaluation`：golden set、retrieval parity 与 chunking A/B 评估工具。
 - `src/studio/smoke.py`：Milvus + BGE 端到端 smoke test。
 - `tests`：切分、引用校验、golden set 和 MVP 工作流测试。
 
@@ -171,6 +175,13 @@ Phase 3B 的 reranker 默认关闭。设置 `RERANKER_PROVIDER=bge` 后，检索
 - `create`、`status`、JSON export 和 metadata-only trace 都包含 rerank summary，但不记录 query 或 chunk 原文。
 - Golden set case result 可标记 rerank provider 和 fallback 状态。
 
+## Phase 3C 当前验收口径
+
+- `.env` 支持 `CHUNKING_STRATEGY=recursive|semantic`，默认 recursive，保持既有 ingest 行为。
+- semantic chunking 使用 deterministic paragraph grouping，不下载额外模型，不依赖真实 embedding 服务。
+- chunk metadata 会包含 `chunking_strategy`，并保留 `source`、`section`、`chunk_id`、PDF page 等既有字段。
+- `studio.evaluation.compare_chunking_strategies(...)` 可对同一文档集和 golden set 分别运行 recursive/semantic collection，并返回 per-strategy golden report、chunk_count 和 winner。
+
 ## 下一步实现方向
 
 1. 将 retrieval parity 工具接入常规 CLI 或评估流程，对比 local fallback 与 Milvus 在 golden set 上的命中情况。
@@ -178,4 +189,4 @@ Phase 3B 的 reranker 默认关闭。设置 `RERANKER_PROVIDER=bge` 后，检索
 3. 将 metadata-only trace 发送到真实 LangSmith，并保持不记录 chunk 原文和密钥。
 4. 扩展 Qwen / 豆包 Provider，所有 base URL 和 API key 继续从 `.env` 读取。
 5. 使用 LangGraph `StateGraph` 实现 Agentic RAG 条件路由。
-6. 在 Phase 3C 继续完善语义切分 A/B、LLM Judge 和按节点模型路由。
+6. 后续 Phase 3D 可继续做 LLM Judge、按节点模型路由或语义切分的真实 embedding 版本。

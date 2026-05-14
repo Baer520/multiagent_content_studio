@@ -18,6 +18,7 @@ class StudioConfig:
     default_top_k: int = 5
     chunk_size: int = 1000
     chunk_overlap: int = 160
+    chunking_strategy: str = "recursive"
     vector_store_backend: str = "local"
     milvus_uri: str | None = None
     embedding_model_name: str | None = None
@@ -42,6 +43,7 @@ class StudioConfig:
             root_dir=root,
             index_dir=root / "data" / "indexes",
             vector_store_backend=_get_config(values, "VECTOR_STORE_BACKEND", "local"),
+            chunking_strategy=_get_config(values, "CHUNKING_STRATEGY", "recursive"),
             milvus_uri=_get_optional_config(values, "MILVUS_URI"),
             embedding_model_name=_get_optional_config(values, "EMBEDDING_MODEL_NAME"),
             embedding_dimension=_get_optional_int_config(values, "EMBEDDING_DIMENSION"),
