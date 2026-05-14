@@ -2,7 +2,7 @@
 
 基于 `PRD.md` 初始化的 LangChain / LangGraph / RAG 内容创作实战项目。
 
-当前代码已完成 **Phase 1 MVP 链路**，并推进到 **Phase 2A/2B/2C/3A/3B/3C/3D**：本地 JSON fallback 与真实 Milvus + BGE embedding 可以通过 `.env` 切换，生成侧默认保持 deterministic，可通过配置 opt-in 接入 DeepSeek，并支持本地任务持久化、`status` / `export`、metadata-only trace、PDF 解析质量报告、rules-only 质量评估闭环、opt-in BGE reranker、opt-in semantic chunking A/B 评估和 RAG evaluation report。
+当前代码已完成 **Phase 1 MVP 链路**，并推进到 **Phase 2A/2B/2C/3A/3B/3C/3D/4A**：本地 JSON fallback 与真实 Milvus + BGE embedding 可以通过 `.env` 切换，生成侧默认保持 deterministic，可通过配置 opt-in 接入 DeepSeek，并支持本地任务持久化、`status` / `export`、metadata-only trace、PDF 解析质量报告、rules-only 质量评估闭环、opt-in BGE reranker、opt-in semantic chunking A/B 评估、RAG evaluation report 和 opt-in LangGraph 条件检索循环。
 
 ## 当前能力
 
@@ -23,6 +23,7 @@
 15. 设置 `RERANKER_PROVIDER=bge` 后，`create` 会在检索候选 chunks 后执行 BGE rerank，并保存 metadata-only rerank summary。
 16. 设置 `CHUNKING_STRATEGY=semantic` 后，`ingest` 会使用 deterministic semantic chunking，并可通过 Python API 对比 recursive 与 semantic 两种切分策略。
 17. 使用 `evaluate` 和 `evaluate-chunking` 输出标准 JSON 评估报告，聚合 golden set、质量评分、rerank 状态和 chunking A/B 结果。
+18. 设置 `GRAPH_MODE=agentic` 后，`create` 会使用 LangGraph `StateGraph` 执行 rules-only 条件检索循环，支持补充查询、最大迭代停止和 agentic loop summary。
 
 ## 快速开始
 
@@ -60,6 +61,8 @@ MODEL_PROVIDER=local
 MODEL_MAX_RETRIES=2
 RUNS_DIR=data/runs
 TRACE_MODE=metadata_only
+GRAPH_MODE=mvp
+MAX_RETRIEVAL_ITERATIONS=2
 CHUNKING_STRATEGY=recursive
 RERANKER_PROVIDER=none
 RERANKER_MODEL_NAME=BAAI/bge-reranker-base
@@ -109,6 +112,8 @@ Phase 3C 的 semantic chunking 默认关闭。`CHUNKING_STRATEGY=recursive` 保�
 
 Phase 3D 将评估结果标准化为 JSON report。`evaluate` 会基于已有 collection 和 golden set 输出 `total_cases`、`passed_cases`、`average_coverage`、`average_citation_accuracy`、failures、recommendations 和 per-case 结果；`evaluate-chunking` 会分别索引 recursive/semantic collection 并输出 A/B 对比。报告不导出 API key、prompt 或 retrieved chunk 原文。
 
+Phase 4A 的 LangGraph Agentic RAG 默认关闭。`GRAPH_MODE=mvp` 保持既有串行流程；`GRAPH_MODE=agentic` 会使用 LangGraph `StateGraph` 串联 `plan_queries -> retrieve -> grade_context -> write -> verify_and_score`。当检索上下文不足且未达到 `MAX_RETRIEVAL_ITERATIONS` 时，会生成补充查询并再次检索；达到上限后以 `stop_reason="max_iterations"` 输出。`status` / JSON export 会包含 `agentic_loop_summary`，metadata-only trace 只记录 plan/retrieve/grade/write 的 metadata，不记录 chunk 原文或 API key。
+
 ## 项目结构
 
 - `PRD.md`：产品需求、阶段规划和验收标准。
@@ -126,7 +131,7 @@ Phase 3D 将评估结果标准化为 JSON report。`evaluate` 会基于已有 co
 - `src/studio/agents`：writer、citation verifier、critic 等 Agent 边界。
 - `src/studio/llms`：模型路由器和 deterministic fallback provider。
 - `src/studio/runs.py`：本地 JSON run store 与 Markdown export。
-- `src/studio/graph`：Phase 1 MVP 编排流程。
+- `src/studio/graph`：MVP 串行编排流程和 Phase 4A LangGraph 条件检索循环。
 - `src/studio/evaluation`：golden set、retrieval parity、chunking A/B 与 RAG evaluation report 工具。
 - `src/studio/smoke.py`：Milvus + BGE 端到端 smoke test。
 - `tests`：切分、引用校验、golden set 和 MVP 工作流测试。
@@ -195,10 +200,18 @@ Phase 3D 将评估结果标准化为 JSON report。`evaluate` 会基于已有 co
 - 报告包含 passed cases、average coverage、average citation accuracy、failures、recommendations、per-case missing sources/chunk ids/terms 和 rerank metadata。
 - 报告不包含 API key、prompt 全文或 retrieved chunk 原文。
 
+## Phase 4A 当前验收口径
+
+- `.env` 支持 `GRAPH_MODE=mvp|agentic` 和 `MAX_RETRIEVAL_ITERATIONS`，默认仍为 `mvp`。
+- `run_agentic_graph(...)` 使用 LangGraph `StateGraph` 表达 plan/retrieve/grade/write/verify 流程。
+- context 足够时一轮停止并记录 `stop_reason="context_sufficient"`；context 不足时生成补充查询，达到上限后记录 `stop_reason="max_iterations"`。
+- 多轮检索结果按 `chunk_id` 去重，并保留最高 score 的 chunk。
+- `create`、`status`、JSON export 和 metadata-only trace 都能保留 agentic loop metadata，但不导出 API key、prompt 全文或 retrieved chunk 原文。
+
 ## 下一步实现方向
 
-1. 使用 LangGraph `StateGraph` 实现 Agentic RAG 条件路由和检索不足时的补充查询。
-2. 引入 rules + optional LLM Judge 的 critic，但继续保证默认 deterministic 可回归。
-3. 扩展 Qwen / 豆包 Provider，所有 base URL 和 API key 继续从 `.env` 读取。
+1. 引入 rules + optional LLM Judge 的 critic，但继续保证默认 deterministic 可回归。
+2. 扩展 Qwen / 豆包 Provider，所有 base URL 和 API key 继续从 `.env` 读取。
+3. 在 LangGraph 路径中接入 MCP 工具调用 metadata，并保持工具结果作为不可信数据。
 4. 将 metadata-only trace 发送到真实 LangSmith，并保持不记录 chunk 原文和密钥。
 5. 为 Milvus 后端补充更完整的 collection 管理能力，包括显式 drop/reset、索引参数和错误报告。

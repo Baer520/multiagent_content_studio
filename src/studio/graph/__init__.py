@@ -1,4 +1,3 @@
-from studio.graph.builder import run_mvp_graph
+from studio.graph.builder import run_agentic_graph, run_mvp_graph
 
-__all__ = ["run_mvp_graph"]
-
+__all__ = ["run_agentic_graph", "run_mvp_graph"]

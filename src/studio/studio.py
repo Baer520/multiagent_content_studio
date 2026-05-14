@@ -6,7 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from studio.config import StudioConfig
-from studio.graph import run_mvp_graph
+from studio.graph import run_agentic_graph, run_mvp_graph
 from studio.ingestion import load_documents_with_report, split_documents
 from studio.llms import ModelRouter
 from studio.models.schemas import (
@@ -55,7 +55,16 @@ class ContentStudio:
         )
         task_id = f"task_{uuid4().hex}"
         router = ModelRouter(self.config)
-        result = run_mvp_graph(topic, collection_name, retriever, router)
+        if self.config.graph_mode.lower() == "agentic":
+            result = run_agentic_graph(
+                topic,
+                collection_name,
+                retriever,
+                router,
+                max_iterations=self.config.max_retrieval_iterations,
+            )
+        else:
+            result = run_mvp_graph(topic, collection_name, retriever, router)
         trace_events = _trace_events(
             task_id=task_id,
             result=result,
@@ -75,6 +84,7 @@ class ContentStudio:
             context_grade=result.context_grade,
             quality_report=result.quality_report,
             rerank_summary=result.rerank_summary,
+            agentic_loop_summary=result.agentic_loop_summary,
         )
         self.run_store.save(
             RunRecord(
@@ -94,6 +104,7 @@ class ContentStudio:
                 context_grade=result.context_grade,
                 quality_report=result.quality_report,
                 rerank_summary=result.rerank_summary,
+                agentic_loop_summary=result.agentic_loop_summary,
             )
         )
         return result
@@ -116,6 +127,7 @@ class ContentStudio:
             "fallback_reason": record.fallback_reason,
             "quality": _quality_summary(record),
             "rerank": _rerank_summary(record.rerank_summary),
+            "agentic_loop": _agentic_loop_summary(record.agentic_loop_summary),
             "created_at": record.created_at,
         }
 
@@ -153,6 +165,28 @@ def _trace_events(task_id: str, result: ArticleResult, trace_mode: str) -> list[
             error_summary=model_call.error_summary if model_call else None,
         )
     ]
+    if result.agentic_loop_summary is not None:
+        events = [
+            TraceEvent(
+                task_id=task_id,
+                step="plan",
+                chunk_refs=[],
+            ),
+            TraceEvent(
+                task_id=task_id,
+                step="retrieve",
+                chunk_refs=[
+                    {"chunk_id": chunk.chunk_id, "source": chunk.source}
+                    for chunk in result.retrieved_chunks
+                ],
+            ),
+            TraceEvent(
+                task_id=task_id,
+                step="grade",
+                error_summary=result.agentic_loop_summary.stop_reason,
+            ),
+            *events,
+        ]
     if result.rerank_summary is not None:
         events.insert(
             0,
@@ -202,4 +236,17 @@ def _rerank_summary(summary: RerankSummary | None) -> dict[str, object] | None:
         "latency_ms": summary.latency_ms,
         "fallback_used": summary.fallback_used,
         "error_summary": summary.error_summary,
+    }
+
+
+def _agentic_loop_summary(summary) -> dict[str, object] | None:
+    if summary is None:
+        return None
+    return {
+        "iterations": summary.iterations,
+        "query_count": summary.query_count,
+        "retrieved_count": summary.retrieved_count,
+        "needs_more_retrieval": summary.needs_more_retrieval,
+        "stop_reason": summary.stop_reason,
+        "route_decisions": summary.route_decisions,
     }
