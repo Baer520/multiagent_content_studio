@@ -32,11 +32,23 @@ class QualityScores:
 
 
 @dataclass(frozen=True)
+class PdfParseReport:
+    source: str
+    pages_total: int
+    pages_loaded: int
+    pages_failed: list[int] = field(default_factory=list)
+    empty_pages: list[int] = field(default_factory=list)
+    status: str = "ok"
+    error_summary: str | None = None
+
+
+@dataclass(frozen=True)
 class IngestReport:
     collection_name: str
     indexed_documents: int
     chunk_count: int
     failed_documents: list[str] = field(default_factory=list)
+    pdf_reports: list[PdfParseReport] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

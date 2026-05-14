@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from studio.config import StudioConfig
 from studio.graph import run_mvp_graph
-from studio.ingestion import load_documents, split_documents
+from studio.ingestion import load_documents_with_report, split_documents
 from studio.llms import ModelRouter
 from studio.models.schemas import ArticleResult, CollectionInfo, IngestReport, RunRecord, TraceEvent
 from studio.retrieval import Retriever
@@ -22,13 +22,15 @@ class ContentStudio:
         self.run_store = LocalRunStore(self.config.runs_dir or (self.config.root_dir / "data" / "runs"))
 
     def ingest_documents(self, path: str | Path, collection_name: str) -> IngestReport:
-        documents = load_documents(path)
+        documents, pdf_reports, failed_documents = load_documents_with_report(path)
         chunks = split_documents(documents, self.config.chunk_size, self.config.chunk_overlap)
         self.store.upsert_documents(collection_name, chunks)
         return IngestReport(
             collection_name=collection_name,
             indexed_documents=len(documents),
             chunk_count=len(chunks),
+            failed_documents=failed_documents,
+            pdf_reports=pdf_reports,
         )
 
     def create_article(self, topic: str, collection_name: str) -> ArticleResult:

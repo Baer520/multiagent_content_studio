@@ -75,6 +75,31 @@ class CollectionMetadataTests(unittest.TestCase):
             self.assertTrue(payload[0]["index_path"].endswith("data/indexes/notes.json"))
             self.assertIsNone(payload[0]["milvus_uri"])
 
+    def test_ingest_cli_outputs_pdf_parse_reports(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            docs = root / "docs"
+            docs.mkdir()
+            broken_pdf = docs / "broken.pdf"
+            broken_pdf.write_bytes(b"not a pdf")
+            (docs / "note.md").write_text("# Note\n\nMarkdown still indexes.", encoding="utf-8")
+            previous_cwd = Path.cwd()
+            os.chdir(root)
+            try:
+                stdout = io.StringIO()
+                with contextlib.redirect_stdout(stdout):
+                    with patch("sys.argv", ["studio", "ingest", "--path", "docs", "--collection", "notes"]):
+                        main()
+            finally:
+                os.chdir(previous_cwd)
+
+            payload = json.loads(stdout.getvalue())
+            self.assertEqual(payload["indexed_documents"], 1)
+            self.assertEqual(payload["failed_documents"], ["docs/broken.pdf"])
+            self.assertEqual(len(payload["pdf_reports"]), 1)
+            self.assertEqual(payload["pdf_reports"][0]["source"], "docs/broken.pdf")
+            self.assertEqual(payload["pdf_reports"][0]["status"], "failed")
+
 
 if __name__ == "__main__":
     unittest.main()

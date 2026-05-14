@@ -28,14 +28,11 @@ def split_documents(
             section_chunks = text_splitter.split_documents([section_document])
             for chunk_index, chunk_document in enumerate(section_chunks):
                 metadata = dict(document.metadata)
+                normalized_section = _section_title(metadata, section_title, section_text)
                 metadata.update(
                     {
-                        "section": section_title or metadata.get("title", ""),
-                        "chunk_id": (
-                            f"{metadata.get('title', 'doc')}_{section_index}_{chunk_index}"
-                            .replace(" ", "_")
-                            .lower()
-                        ),
+                        "section": normalized_section,
+                        "chunk_id": _chunk_id(metadata, section_index, chunk_index),
                     }
                 )
                 chunks.append(
@@ -45,6 +42,35 @@ def split_documents(
                     )
                 )
     return chunks
+
+
+def _section_title(metadata: dict[str, object], section_title: str, section_text: str) -> str:
+    if metadata.get("file_type") != ".pdf":
+        return section_title or str(metadata.get("title", ""))
+
+    first_line = _first_non_empty_line(section_text)
+    if first_line and len(first_line) <= 80:
+        return first_line
+    if metadata.get("title"):
+        return str(metadata["title"])
+    if "page" in metadata:
+        return f"page_{metadata['page']}"
+    return "page_unknown"
+
+
+def _first_non_empty_line(text: str) -> str:
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped:
+            return stripped
+    return ""
+
+
+def _chunk_id(metadata: dict[str, object], section_index: int, chunk_index: int) -> str:
+    title = str(metadata.get("title", "doc")).replace(" ", "_").lower()
+    if metadata.get("file_type") == ".pdf" and "page" in metadata:
+        return f"{title}_{metadata['page']}_{section_index}_{chunk_index}"
+    return f"{title}_{section_index}_{chunk_index}"
 
 
 def _split_markdown_sections(content: str) -> list[tuple[str, str]]:
