@@ -1,0 +1,88 @@
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from studio.config import StudioConfig
+
+
+class ConfigEnvTests(unittest.TestCase):
+    def test_default_loads_external_service_settings_from_dotenv(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".env").write_text(
+                "\n".join(
+                    [
+                        "MILVUS_URI=http://localhost:19530",
+                        "EMBEDDING_MODEL_NAME=BAAI/bge-small-zh-v1.5",
+                        "EMBEDDING_DIMENSION=512",
+                        "VECTOR_STORE_BACKEND=milvus",
+                        "SMOKE_COLLECTION_NAME=phase2_env_smoke",
+                        "DEEPSEEK_BASE_URL=https://api.deepseek.example/v1",
+                        "DEEPSEEK_API_KEY=deepseek-secret",
+                        "QWEN_BASE_URL=https://dashscope.example/compatible-mode/v1",
+                        "QWEN_API_KEY=qwen-secret",
+                        "MODEL_PROVIDER=deepseek",
+                        "DEEPSEEK_MODEL_NAME=deepseek-chat",
+                        "MODEL_MAX_RETRIES=2",
+                        "RUNS_DIR=data/runs",
+                        "TRACE_MODE=metadata_only",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            with patch.dict(os.environ, {}, clear=True):
+                with patch("pathlib.Path.cwd", return_value=root):
+                    config = StudioConfig.default()
+
+            self.assertEqual(config.milvus_uri, "http://localhost:19530")
+            self.assertEqual(config.embedding_model_name, "BAAI/bge-small-zh-v1.5")
+            self.assertEqual(config.embedding_dimension, 512)
+            self.assertEqual(config.vector_store_backend, "milvus")
+            self.assertEqual(config.smoke_collection_name, "phase2_env_smoke")
+            self.assertEqual(config.model_providers["deepseek"].base_url, "https://api.deepseek.example/v1")
+            self.assertEqual(config.model_providers["deepseek"].api_key, "deepseek-secret")
+            self.assertEqual(
+                config.model_providers["qwen"].base_url,
+                "https://dashscope.example/compatible-mode/v1",
+            )
+            self.assertEqual(config.model_providers["qwen"].api_key, "qwen-secret")
+            self.assertEqual(config.model_provider, "deepseek")
+            self.assertEqual(config.deepseek_model_name, "deepseek-chat")
+            self.assertEqual(config.model_max_retries, 2)
+            self.assertEqual(config.runs_dir, root / "data" / "runs")
+            self.assertEqual(config.trace_mode, "metadata_only")
+
+    def test_environment_variables_override_dotenv_values(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".env").write_text(
+                "MILVUS_URI=http://from-dotenv:19530\nEMBEDDING_DIMENSION=512\n",
+                encoding="utf-8",
+            )
+            with patch.dict(
+                os.environ,
+                {"MILVUS_URI": "http://from-env:19530", "EMBEDDING_DIMENSION": "1024"},
+                clear=True,
+            ):
+                with patch("pathlib.Path.cwd", return_value=root):
+                    config = StudioConfig.default()
+
+            self.assertEqual(config.milvus_uri, "http://from-env:19530")
+            self.assertEqual(config.embedding_dimension, 1024)
+
+    def test_external_service_settings_are_unset_without_env(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with patch.dict(os.environ, {}, clear=True):
+                with patch("pathlib.Path.cwd", return_value=root):
+                    config = StudioConfig.default()
+
+            self.assertIsNone(config.milvus_uri)
+            self.assertIsNone(config.embedding_model_name)
+            self.assertIsNone(config.embedding_dimension)
+
+
+if __name__ == "__main__":
+    unittest.main()

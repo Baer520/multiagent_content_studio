@@ -2,17 +2,22 @@
 
 基于 `PRD.md` 初始化的 LangChain / LangGraph / RAG 内容创作实战项目。
 
-当前代码聚焦 **Phase 1 MVP 链路**：先跑通稳定、可测试、可追溯的 2-Step RAG，再逐步接入 Milvus、BAAI Embedding、国内大模型、LangGraph 条件路由和少量 MCP 工具调用。
+当前代码已完成 **Phase 1 MVP 链路**，并推进到 **Phase 2A/2B**：本地 JSON fallback 与真实 Milvus + BGE embedding 可以通过 `.env` 切换，生成侧默认保持 deterministic，可通过配置 opt-in 接入 DeepSeek，并支持本地任务持久化、`status` / `export` 和 metadata-only trace。
 
 ## 当前能力
 
 1. 使用 LangChain document loaders 加载本地 Markdown / TXT / PDF 文档。
 2. 使用 LangChain `Document` 和 `RecursiveCharacterTextSplitter` 将文档切分为带 metadata 的 chunks。
-3. 使用本地 JSON fallback 存储 chunks，接口边界对齐未来 Milvus adapter。
-4. 根据主题检索相关 chunks。
+3. 支持 `VECTOR_STORE_BACKEND=local` 的本地 JSON fallback，保留稳定的 Phase 1 离线验证路径。
+4. 支持 `VECTOR_STORE_BACKEND=milvus` 的真实 Milvus 后端，使用 BGE embedding 写入和检索 chunks。
 5. 使用 deterministic local writer 生成带 citation 的文章草稿。
 6. 校验 citation 的 `chunk_id` 和 `evidence_text`。
 7. 运行最小 golden set，覆盖检索和引用回归。
+8. 使用 `collections` 查看知识库名称、chunk 数、后端类型、索引路径或 Milvus URI、向量字段、主键字段、metric 和 metadata 字段。
+9. 使用 `smoke-milvus` 对 `.env` 中的 Milvus URI 与 BGE embedding 做端到端 smoke test。
+10. 使用 retrieval parity 工具对比 reference store 与 candidate store 的检索命中情况。
+11. 使用 `MODEL_PROVIDER=deepseek` opt-in 接入 DeepSeek OpenAI-compatible endpoint，失败时按配置重试并降级到 deterministic writer。
+12. 使用本地 JSON run store 保存 `create` 结果，并通过 `status` / `export` 查看任务状态、文章、引用、检索 metadata 和模型调用摘要。
 
 ## 快速开始
 
@@ -29,18 +34,58 @@ $env:UV_CACHE_DIR='.uv-cache'
 uv sync --extra dev
 ```
 
-运行测试和 MVP 验证：
+复制 `.env.example` 为 `.env`，把本机 Milvus、embedding 模型和后续模型 Provider 配置放在 `.env` 中：
+
+```dotenv
+VECTOR_STORE_BACKEND=milvus
+MILVUS_URI=http://localhost:19530
+EMBEDDING_MODEL_NAME=BAAI/bge-small-zh-v1.5
+EMBEDDING_DIMENSION=512
+SMOKE_COLLECTION_NAME=phase2_bge_smoke
+
+DEEPSEEK_BASE_URL=
+DEEPSEEK_API_KEY=
+DEEPSEEK_MODEL_NAME=deepseek-chat
+QWEN_BASE_URL=
+QWEN_API_KEY=
+DOUBAO_BASE_URL=
+DOUBAO_API_KEY=
+
+MODEL_PROVIDER=local
+MODEL_MAX_RETRIES=2
+RUNS_DIR=data/runs
+TRACE_MODE=metadata_only
+```
+
+运行测试和基础验证：
 
 ```powershell
 $env:PYTHONPATH='src'
 
 .venv\Scripts\python.exe -m unittest discover -s tests
 .venv\Scripts\python.exe -m studio.main ingest --path examples/docs --collection langgraph_notes
+.venv\Scripts\python.exe -m studio.main collections
+.venv\Scripts\python.exe -m studio.main smoke-milvus
 .venv\Scripts\python.exe -m studio.main create --topic "LangGraph Agentic RAG" --collection langgraph_notes
+.venv\Scripts\python.exe -m studio.main status --task-id <task_id>
+.venv\Scripts\python.exe -m studio.main export --task-id <task_id> --format markdown
+.venv\Scripts\python.exe -m studio.main export --task-id <task_id> --format json
 .venv\Scripts\python.exe -c "from studio.studio import ContentStudio; from studio.evaluation.golden import run_golden_set; s=ContentStudio(); print(run_golden_set(s, 'examples/golden_set.yaml', 'langgraph_notes'))"
 ```
 
-本地索引运行产物会写入 `data/indexes/`。该目录用于开发运行，不应提交生成的 JSON 索引文件。
+如果使用 `VECTOR_STORE_BACKEND=local`，本地索引运行产物会写入 `data/indexes/`。该目录用于开发运行，不应提交生成的 JSON 索引文件。
+
+如果使用 `VECTOR_STORE_BACKEND=milvus`，`ingest` 会将 chunks 和 embeddings 写入 `.env` 中的 `MILVUS_URI`；`create` 会从 Milvus 检索 chunks 并继续走当前 deterministic writer 与 citation verifier。
+
+`collections` 会返回当前知识库名称、chunk 数、后端类型、索引路径、向量字段、主键字段、metric 和 metadata 字段；Milvus 后端会从 collection 中抽样推断 metadata 字段，避免只依赖进程内缓存。
+
+非 Windows 环境可使用 Milvus Lite `.db` URI；Windows 开发环境建议使用 Docker/独立 Milvus 服务 URI，因为 `milvus-lite` 依赖当前不安装到 `win32` 平台。
+
+如果 Milvus 服务运行在 `.env` 的 `MILVUS_URI`，可以用 `smoke-milvus` 运行端到端验证。该命令读取 `.env` 中的 `EMBEDDING_MODEL_NAME`、`EMBEDDING_DIMENSION` 和 `SMOKE_COLLECTION_NAME`，写入两个测试 chunk，检索确认 `smoke_milvus` 是 top hit，然后默认清理测试 collection。需要临时覆盖配置时可传 `--milvus-uri`、`--collection`、`--model-name` 或 `--dimension`；需要保留 collection 时加 `--keep-collection`。
+
+`MODEL_PROVIDER=local` 会继续使用 deterministic writer；`MODEL_PROVIDER=deepseek` 会通过 LangChain `ChatOpenAI` 接入 `DEEPSEEK_BASE_URL` / `DEEPSEEK_API_KEY` / `DEEPSEEK_MODEL_NAME`。DeepSeek 结构化输出解析失败会按 `MODEL_MAX_RETRIES` 重试，仍失败则降级到 deterministic writer，并在任务结果中记录 fallback reason。
+
+`create` 会返回 `task_id` 和 `status`，并把结果保存到 `RUNS_DIR`。`status` 返回任务状态、collection、provider/model 和 fallback 信息；`export` 支持 Markdown 与 JSON。JSON export 会保留引用、检索片段 metadata、模型调用摘要和 trace metadata，但不会导出 API key 或 retrieved chunk 原文。
 
 ## 项目结构
 
@@ -51,13 +96,17 @@ $env:PYTHONPATH='src'
 - `config/rag.yaml`：RAG 参数配置草稿。
 - `examples/docs`：Phase 1 示例文档。
 - `examples/golden_set.yaml`：最小 golden set 回归样例。
+- `src/studio/config.py`：`.env` / 环境变量配置读取，包括 Milvus、embedding 和后续模型 Provider 配置。
+- `src/studio/embeddings.py`：BGE embedding adapter，基于 LangChain HuggingFace integration。
 - `src/studio/ingestion`：基于 LangChain document loaders、`Document` 和 text splitter 的文档加载与切分。
-- `src/studio/vectorstores`：向量库 adapter 边界，当前为本地 JSON fallback。
+- `src/studio/vectorstores`：向量库 adapter 边界，包括本地 JSON fallback、Milvus adapter 和配置化 store factory。
 - `src/studio/retrieval`：query planning、retriever、grader 和 reranker 边界。
 - `src/studio/agents`：writer、citation verifier、critic 等 Agent 边界。
 - `src/studio/llms`：模型路由器和 deterministic fallback provider。
+- `src/studio/runs.py`：本地 JSON run store 与 Markdown export。
 - `src/studio/graph`：Phase 1 MVP 编排流程。
-- `src/studio/evaluation`：Phase 1 golden set 评估工具。
+- `src/studio/evaluation`：golden set 与 retrieval parity 评估工具。
+- `src/studio/smoke.py`：Milvus + BGE 端到端 smoke test。
 - `tests`：切分、引用校验、golden set 和 MVP 工作流测试。
 
 ## Phase 1 验收口径
@@ -69,11 +118,27 @@ $env:PYTHONPATH='src'
 - `examples/golden_set.yaml` 的 3 个样例必须全部通过。
 - `.venv\Scripts\python.exe -m unittest discover -s tests` 必须通过。
 
+## Phase 2A 当前验收口径
+
+- `.env` 中配置 `VECTOR_STORE_BACKEND=milvus`、`MILVUS_URI`、`EMBEDDING_MODEL_NAME` 和 `EMBEDDING_DIMENSION` 后，`ingest` 能写入真实 Milvus。
+- `create` 能从真实 Milvus 检索 chunks，并生成通过 citation verifier 的文章结果。
+- `collections` 能显示 Milvus collection 的 chunk 数、URI、向量字段、主键字段、metric 和 metadata 字段。
+- `smoke-milvus` 能完成 BGE embedding -> Milvus 写入 -> 检索 top hit -> 清理测试 collection 的端到端验证。
+- `VECTOR_STORE_BACKEND=local` 仍保留 Phase 1 JSON fallback 行为，用于离线测试和回归。
+
+## Phase 2B 当前验收口径
+
+- `.env` 中配置 `MODEL_PROVIDER=deepseek`、`DEEPSEEK_BASE_URL`、`DEEPSEEK_API_KEY` 和 `DEEPSEEK_MODEL_NAME` 后，`create` 会通过 DeepSeek provider 生成内容。
+- 未配置 DeepSeek 或 `MODEL_PROVIDER=local` 时，`create` 继续使用 deterministic writer。
+- DeepSeek 结构化输出失败最多按 `MODEL_MAX_RETRIES` 重试，仍失败则降级 deterministic writer，并记录 model call summary。
+- `create` 输出包含 `task_id` 和 `status`，并将任务结果保存到 `RUNS_DIR`。
+- `status` / `export` 可读取本地 run；metadata-only trace 不记录 API key、完整 prompt 或 retrieved chunk 原文。
+
 ## 下一步实现方向
 
-1. 接入真实 Milvus adapter。
-2. 接入 BAAI embedding。
-3. 在 `ModelRouter` 后接入 DeepSeek / Qwen / 豆包 Provider。
-4. 增加 LangSmith `metadata_only` trace。
+1. 将 retrieval parity 工具接入常规 CLI 或评估流程，对比 local fallback 与 Milvus 在 golden set 上的命中情况。
+2. 为 Milvus 后端补充更完整的 collection 管理能力，包括显式 drop/reset、索引参数和错误报告。
+3. 将 metadata-only trace 发送到真实 LangSmith，并保持不记录 chunk 原文和密钥。
+4. 扩展 Qwen / 豆包 Provider，所有 base URL 和 API key 继续从 `.env` 读取。
 5. 使用 LangGraph `StateGraph` 实现 Agentic RAG 条件路由。
-6. 在 Phase 4 接入 1-2 个受控 MCP 工具。
+6. 在 Phase 2C / Phase 3 继续完善 PDF 解析质量报告、rerank 和引用语义校验。

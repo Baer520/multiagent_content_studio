@@ -27,6 +27,8 @@ data/indexes/*
 !data/indexes/.gitkeep
 data/raw/*
 !data/raw/.gitkeep
+data/runs/*
+!data/runs/.gitkeep
 
 # Logs and temporary files
 *.log

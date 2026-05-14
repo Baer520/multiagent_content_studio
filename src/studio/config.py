@@ -1,7 +1,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 from pathlib import Path
+
+
+@dataclass(frozen=True)
+class ModelProviderConfig:
+    base_url: str | None = None
+    api_key: str | None = None
 
 
 @dataclass(frozen=True)
@@ -11,8 +18,79 @@ class StudioConfig:
     default_top_k: int = 5
     chunk_size: int = 1000
     chunk_overlap: int = 160
+    vector_store_backend: str = "local"
+    milvus_uri: str | None = None
+    embedding_model_name: str | None = None
+    embedding_dimension: int | None = None
+    smoke_collection_name: str = "phase2_bge_smoke"
+    model_provider: str = "local"
+    deepseek_model_name: str | None = None
+    model_max_retries: int = 2
+    runs_dir: Path | None = None
+    trace_mode: str = "off"
+    model_providers: dict[str, ModelProviderConfig] | None = None
 
     @classmethod
     def default(cls) -> "StudioConfig":
         root = Path.cwd()
-        return cls(root_dir=root, index_dir=root / "data" / "indexes")
+        values = _load_dotenv(root / ".env") | os.environ
+        return cls(
+            root_dir=root,
+            index_dir=root / "data" / "indexes",
+            vector_store_backend=_get_config(values, "VECTOR_STORE_BACKEND", "local"),
+            milvus_uri=_get_optional_config(values, "MILVUS_URI"),
+            embedding_model_name=_get_optional_config(values, "EMBEDDING_MODEL_NAME"),
+            embedding_dimension=_get_optional_int_config(values, "EMBEDDING_DIMENSION"),
+            smoke_collection_name=_get_config(
+                values,
+                "SMOKE_COLLECTION_NAME",
+                "phase2_bge_smoke",
+            ),
+            model_provider=_get_config(values, "MODEL_PROVIDER", "local"),
+            deepseek_model_name=_get_optional_config(values, "DEEPSEEK_MODEL_NAME"),
+            model_max_retries=int(_get_config(values, "MODEL_MAX_RETRIES", "2")),
+            runs_dir=root / _get_config(values, "RUNS_DIR", "data/runs"),
+            trace_mode=_get_config(values, "TRACE_MODE", "off"),
+            model_providers={
+                "deepseek": ModelProviderConfig(
+                    base_url=_get_optional_config(values, "DEEPSEEK_BASE_URL"),
+                    api_key=_get_optional_config(values, "DEEPSEEK_API_KEY"),
+                ),
+                "qwen": ModelProviderConfig(
+                    base_url=_get_optional_config(values, "QWEN_BASE_URL"),
+                    api_key=_get_optional_config(values, "QWEN_API_KEY"),
+                ),
+                "doubao": ModelProviderConfig(
+                    base_url=_get_optional_config(values, "DOUBAO_BASE_URL"),
+                    api_key=_get_optional_config(values, "DOUBAO_API_KEY"),
+                ),
+            },
+        )
+
+
+def _load_dotenv(path: Path) -> dict[str, str]:
+    if not path.exists():
+        return {}
+    values: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or "=" not in stripped:
+            continue
+        key, value = stripped.split("=", 1)
+        values[key.strip()] = value.strip().strip('"').strip("'")
+    return values
+
+
+def _get_config(values: os._Environ[str] | dict[str, str], key: str, default: str) -> str:
+    value = values.get(key)
+    return value if value not in (None, "") else default
+
+
+def _get_optional_config(values: os._Environ[str] | dict[str, str], key: str) -> str | None:
+    value = values.get(key)
+    return value if value not in (None, "") else None
+
+
+def _get_optional_int_config(values: os._Environ[str] | dict[str, str], key: str) -> int | None:
+    value = _get_optional_config(values, key)
+    return int(value) if value is not None else None

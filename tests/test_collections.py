@@ -1,0 +1,80 @@
+import contextlib
+import io
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from langchain_core.documents import Document
+
+from studio.main import main
+from studio.vectorstores import LocalMilvusLikeStore
+
+
+class CollectionMetadataTests(unittest.TestCase):
+    def test_store_lists_collection_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            index_dir = Path(tmp)
+            store = LocalMilvusLikeStore(index_dir)
+            store.upsert_documents(
+                "notes",
+                [
+                    Document(
+                        page_content="Milvus stores embeddings with metadata.",
+                        metadata={"chunk_id": "c1", "source": "note.md", "section": "Intro"},
+                    ),
+                    Document(
+                        page_content="BAAI BGE embeddings power semantic retrieval.",
+                        metadata={"chunk_id": "c2", "source": "note.md", "section": "Search"},
+                    ),
+                ],
+            )
+
+            collections = store.list_collections()
+
+            self.assertEqual(len(collections), 1)
+            self.assertEqual(collections[0].name, "notes")
+            self.assertEqual(collections[0].chunk_count, 2)
+            self.assertEqual(collections[0].backend, "local_json")
+            self.assertEqual(collections[0].index_path, (index_dir / "notes.json").as_posix())
+            self.assertIsNone(collections[0].milvus_uri)
+            self.assertEqual(collections[0].vector_field, "embedding")
+            self.assertEqual(collections[0].primary_key, "chunk_id")
+            self.assertEqual(collections[0].metric_type, "COSINE")
+            self.assertEqual(collections[0].metadata_fields, ["section", "source"])
+
+    def test_collections_cli_outputs_collection_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            docs = root / "docs"
+            docs.mkdir()
+            (docs / "note.md").write_text(
+                "# Retrieval\n\nMilvus stores embeddings and chunk metadata.",
+                encoding="utf-8",
+            )
+            previous_cwd = Path.cwd()
+            os.chdir(root)
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    with patch("sys.argv", ["studio", "ingest", "--path", "docs", "--collection", "notes"]):
+                        main()
+
+                stdout = io.StringIO()
+                with contextlib.redirect_stdout(stdout):
+                    with patch("sys.argv", ["studio", "collections"]):
+                        main()
+            finally:
+                os.chdir(previous_cwd)
+
+            payload = json.loads(stdout.getvalue())
+            self.assertEqual(payload[0]["name"], "notes")
+            self.assertEqual(payload[0]["chunk_count"], 1)
+            self.assertEqual(payload[0]["backend"], "local_json")
+            self.assertTrue(payload[0]["index_path"].endswith("data/indexes/notes.json"))
+            self.assertIsNone(payload[0]["milvus_uri"])
+
+
+if __name__ == "__main__":
+    unittest.main()

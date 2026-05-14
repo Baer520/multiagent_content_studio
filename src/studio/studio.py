@@ -1,20 +1,25 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from datetime import UTC, datetime
 from pathlib import Path
+from uuid import uuid4
 
 from studio.config import StudioConfig
 from studio.graph import run_mvp_graph
 from studio.ingestion import load_documents, split_documents
-from studio.models.schemas import ArticleResult, IngestReport
+from studio.llms import ModelRouter
+from studio.models.schemas import ArticleResult, CollectionInfo, IngestReport, RunRecord, TraceEvent
 from studio.retrieval import Retriever
-from studio.vectorstores import LocalMilvusLikeStore
+from studio.runs import LocalRunStore, export_run_markdown
+from studio.vectorstores import build_vector_store
 
 
 class ContentStudio:
     def __init__(self, config: StudioConfig | None = None):
         self.config = config or StudioConfig.default()
-        self.store = LocalMilvusLikeStore(self.config.index_dir)
+        self.store = build_vector_store(self.config)
+        self.run_store = LocalRunStore(self.config.runs_dir or (self.config.root_dir / "data" / "runs"))
 
     def ingest_documents(self, path: str | Path, collection_name: str) -> IngestReport:
         documents = load_documents(path)
@@ -28,8 +33,93 @@ class ContentStudio:
 
     def create_article(self, topic: str, collection_name: str) -> ArticleResult:
         retriever = Retriever(self.store, self.config.default_top_k)
-        return run_mvp_graph(topic, collection_name, retriever)
+        task_id = f"task_{uuid4().hex}"
+        router = ModelRouter(self.config)
+        result = run_mvp_graph(topic, collection_name, retriever, router)
+        trace_events = _trace_events(
+            task_id=task_id,
+            result=result,
+            trace_mode=self.config.trace_mode,
+        )
+        result = ArticleResult(
+            article=result.article,
+            citations=result.citations,
+            retrieved_chunks=result.retrieved_chunks,
+            citation_passed=result.citation_passed,
+            task_id=task_id,
+            status="succeeded",
+            model_calls=result.model_calls,
+            trace_events=trace_events,
+            fallback_reason=result.fallback_reason,
+        )
+        self.run_store.save(
+            RunRecord(
+                task_id=task_id,
+                status="succeeded",
+                topic=topic,
+                collection_name=collection_name,
+                article=result.article,
+                citations=result.citations,
+                retrieved_chunks=result.retrieved_chunks,
+                model_calls=result.model_calls,
+                trace_events=trace_events,
+                citation_passed=result.citation_passed,
+                fallback_reason=result.fallback_reason,
+                created_at=datetime.now(UTC).isoformat(),
+            )
+        )
+        return result
+
+    def list_collections(self) -> list[CollectionInfo]:
+        return self.store.list_collections()
+
+    def get_status(self, task_id: str) -> dict[str, object]:
+        record = self.run_store.load(task_id)
+        model_call = record.model_calls[0] if record.model_calls else None
+        return {
+            "task_id": record.task_id,
+            "status": record.status,
+            "topic": record.topic,
+            "collection_name": record.collection_name,
+            "citation_passed": record.citation_passed,
+            "provider": model_call.provider if model_call else None,
+            "model": model_call.model if model_call else None,
+            "fallback_used": model_call.fallback_used if model_call else False,
+            "fallback_reason": record.fallback_reason,
+            "created_at": record.created_at,
+        }
+
+    def export_article(self, task_id: str, format: str = "markdown") -> object:
+        record = self.run_store.load(task_id)
+        if format == "markdown":
+            return export_run_markdown(record)
+        if format == "json":
+            return asdict(record)
+        raise ValueError(f"Unsupported export format: {format}")
 
     @staticmethod
-    def to_dict(result: ArticleResult | IngestReport) -> dict[str, object]:
+    def to_dict(result: ArticleResult | IngestReport | CollectionInfo | list[CollectionInfo]) -> object:
+        if isinstance(result, list):
+            return [asdict(item) for item in result]
         return asdict(result)
+
+
+def _trace_events(task_id: str, result: ArticleResult, trace_mode: str) -> list[TraceEvent]:
+    if trace_mode != "metadata_only":
+        return []
+    model_call = result.model_calls[0] if result.model_calls else None
+    return [
+        TraceEvent(
+            task_id=task_id,
+            step="write",
+            provider=model_call.provider if model_call else None,
+            model=model_call.model if model_call else None,
+            latency_ms=model_call.latency_ms if model_call else 0,
+            retry_count=model_call.retry_count if model_call else 0,
+            chunk_refs=[
+                {"chunk_id": chunk.chunk_id, "source": chunk.source}
+                for chunk in result.retrieved_chunks
+            ],
+            error_summary=model_call.error_summary if model_call else None,
+        )
+    ]

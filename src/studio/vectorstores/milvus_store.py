@@ -4,10 +4,22 @@ import json
 import math
 import re
 from pathlib import Path
+from typing import Protocol
 
 from langchain_core.documents import Document
 
-from studio.models.schemas import RetrievedChunk
+from studio.models.schemas import CollectionInfo, RetrievedChunk
+from studio.vectorstores.schema import DEFAULT_METRIC_TYPE, DEFAULT_PRIMARY_KEY, DEFAULT_VECTOR_FIELD
+
+
+class EmbeddingModel(Protocol):
+    dimension: int
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        ...
+
+    def embed_query(self, text: str) -> list[float]:
+        ...
 
 
 class LocalMilvusLikeStore:
@@ -65,6 +77,33 @@ class LocalMilvusLikeStore:
             return 0
         return len(json.loads(path.read_text(encoding="utf-8")))
 
+    def list_collections(self) -> list[CollectionInfo]:
+        collections = []
+        for path in sorted(self.index_dir.glob("*.json")):
+            records = json.loads(path.read_text(encoding="utf-8"))
+            metadata_fields = sorted(
+                {
+                    key
+                    for record in records
+                    for key in record.get("metadata", {})
+                    if key != DEFAULT_PRIMARY_KEY
+                }
+            )
+            collections.append(
+                CollectionInfo(
+                    name=path.stem,
+                    chunk_count=len(records),
+                    backend="local_json",
+                    index_path=path.as_posix(),
+                    milvus_uri=None,
+                    vector_field=DEFAULT_VECTOR_FIELD,
+                    primary_key=DEFAULT_PRIMARY_KEY,
+                    metric_type=DEFAULT_METRIC_TYPE,
+                    metadata_fields=metadata_fields,
+                )
+            )
+        return collections
+
     def _collection_path(self, collection_name: str) -> Path:
         safe_name = re.sub(r"[^a-zA-Z0-9_.-]", "_", collection_name)
         return self.index_dir / f"{safe_name}.json"
@@ -81,3 +120,123 @@ def _cosine_like(left: set[str], right: set[str]) -> float:
         return 0.0
     overlap = len(left & right)
     return overlap / math.sqrt(len(left) * len(right))
+
+
+class MilvusVectorStore:
+    """Milvus-backed store using the same adapter boundary as the local fallback."""
+
+    def __init__(
+        self,
+        uri: str,
+        embedding_model: EmbeddingModel,
+        client: object | None = None,
+    ):
+        self.uri = uri
+        self.embedding_model = embedding_model
+        if client is None:
+            from pymilvus import MilvusClient
+
+            client = MilvusClient(uri=uri)
+        self.client = client
+        self._metadata_fields_by_collection: dict[str, list[str]] = {}
+
+    def upsert_documents(self, collection_name: str, documents: list[Document]) -> None:
+        if not self.client.has_collection(collection_name):
+            self.client.create_collection(
+                collection_name=collection_name,
+                dimension=self.embedding_model.dimension,
+                primary_field_name=DEFAULT_PRIMARY_KEY,
+                id_type="string",
+                vector_field_name=DEFAULT_VECTOR_FIELD,
+                metric_type=DEFAULT_METRIC_TYPE,
+                auto_id=False,
+                max_length=512,
+            )
+
+        texts = [doc.page_content for doc in documents]
+        embeddings = self.embedding_model.embed_documents(texts)
+        records = [
+            {
+                DEFAULT_PRIMARY_KEY: doc.metadata[DEFAULT_PRIMARY_KEY],
+                DEFAULT_VECTOR_FIELD: embedding,
+                "content": doc.page_content,
+                "metadata": dict(doc.metadata),
+                "source": doc.metadata.get("source", ""),
+            }
+            for doc, embedding in zip(documents, embeddings)
+        ]
+        if records:
+            self.client.insert(collection_name=collection_name, data=records)
+            self.client.flush(collection_name)
+            self._metadata_fields_by_collection[collection_name] = _metadata_fields(records)
+
+    def search(self, collection_name: str, query: str, top_k: int = 5) -> list[RetrievedChunk]:
+        results = self.client.search(
+            collection_name=collection_name,
+            data=[self.embedding_model.embed_query(query)],
+            anns_field=DEFAULT_VECTOR_FIELD,
+            limit=top_k,
+            output_fields=[DEFAULT_PRIMARY_KEY, "content", "metadata", "source"],
+        )
+        hits = results[0] if results else []
+        return [_hit_to_chunk(hit) for hit in hits]
+
+    def count(self, collection_name: str) -> int:
+        if not self.client.has_collection(collection_name):
+            return 0
+        stats = self.client.get_collection_stats(collection_name)
+        return int(stats.get("row_count", 0))
+
+    def list_collections(self) -> list[CollectionInfo]:
+        collections = []
+        for name in self.client.list_collections():
+            collections.append(
+                CollectionInfo(
+                    name=name,
+                    chunk_count=self.count(name),
+                    backend="milvus",
+                    index_path=None,
+                    milvus_uri=self.uri,
+                    vector_field=DEFAULT_VECTOR_FIELD,
+                    primary_key=DEFAULT_PRIMARY_KEY,
+                    metric_type=DEFAULT_METRIC_TYPE,
+                    metadata_fields=self._metadata_fields_by_collection.get(name)
+                    or self._infer_metadata_fields(name),
+                )
+            )
+        return collections
+
+    def _infer_metadata_fields(self, collection_name: str) -> list[str]:
+        try:
+            rows = self.client.query(
+                collection_name=collection_name,
+                filter="",
+                output_fields=["metadata"],
+                limit=1,
+            )
+        except Exception:
+            return []
+        return _metadata_fields(rows)
+
+
+def _metadata_fields(records: list[dict[str, object]]) -> list[str]:
+    return sorted(
+        {
+            key
+            for record in records
+            for key in dict(record.get("metadata", {})).keys()
+            if key != DEFAULT_PRIMARY_KEY
+        }
+    )
+
+
+def _hit_to_chunk(hit: dict[str, object]) -> RetrievedChunk:
+    entity = dict(hit.get("entity") or hit.get("data") or {})
+    metadata = dict(entity.get("metadata") or {})
+    return RetrievedChunk(
+        chunk_id=str(entity.get(DEFAULT_PRIMARY_KEY, "")),
+        content=str(entity.get("content", "")),
+        score=float(hit.get("distance", hit.get("score", 0.0))),
+        metadata=metadata,
+        source=str(entity.get("source") or metadata.get("source", "")),
+    )
