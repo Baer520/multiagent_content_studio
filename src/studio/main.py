@@ -4,6 +4,7 @@ import argparse
 import json
 
 from studio.config import StudioConfig
+from studio.evaluation import compare_chunking_strategies, run_evaluation_report
 from studio.smoke import run_milvus_smoke
 from studio.studio import ContentStudio
 
@@ -38,6 +39,15 @@ def main() -> None:
     smoke_parser.add_argument("--dimension", type=int)
     smoke_parser.add_argument("--keep-collection", action="store_true")
 
+    evaluate_parser = subparsers.add_parser("evaluate")
+    evaluate_parser.add_argument("--golden-set", required=True)
+    evaluate_parser.add_argument("--collection", required=True)
+
+    evaluate_chunking_parser = subparsers.add_parser("evaluate-chunking")
+    evaluate_chunking_parser.add_argument("--path", required=True)
+    evaluate_chunking_parser.add_argument("--golden-set", required=True)
+    evaluate_chunking_parser.add_argument("--collection-prefix", required=True)
+
     args = parser.parse_args()
     config = StudioConfig.default()
     if args.command == "ingest":
@@ -67,10 +77,25 @@ def main() -> None:
             dimension=dimension,
             cleanup=not args.keep_collection,
         )
+    elif args.command == "evaluate-chunking":
+        try:
+            result = compare_chunking_strategies(
+                root_dir=config.root_dir,
+                documents_path=args.path,
+                golden_set_path=args.golden_set,
+                collection_prefix=args.collection_prefix,
+            )
+        except FileNotFoundError as exc:
+            parser.error(str(exc))
     else:
         studio = ContentStudio(config)
         if args.command == "collections":
             result = studio.list_collections()
+        elif args.command == "evaluate":
+            try:
+                result = run_evaluation_report(studio, args.golden_set, args.collection)
+            except FileNotFoundError as exc:
+                parser.error(str(exc))
         elif args.command == "status":
             try:
                 result = studio.get_status(args.task_id)
