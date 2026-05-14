@@ -4,7 +4,18 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
-from studio.models import Citation, ModelCallSummary, RetrievedChunk, RunRecord, TraceEvent
+from studio.models import (
+    Citation,
+    CitationIssue,
+    CitationReport,
+    ContextGrade,
+    ModelCallSummary,
+    QualityReport,
+    QualityScores,
+    RetrievedChunk,
+    RunRecord,
+    TraceEvent,
+)
 
 
 class LocalRunStore:
@@ -38,6 +49,18 @@ def export_run_markdown(record: RunRecord) -> str:
         lines.append(f"- [{citation.citation_id}] {citation.source} / {citation.chunk_id}")
         lines.append(f"  - Claim: {citation.claim}")
         lines.append(f"  - Evidence: {citation.evidence_text}")
+    if record.quality_report is not None:
+        lines.extend(
+            [
+                "",
+                "## Quality",
+                f"- Overall: {record.quality_report.scores.overall}",
+                f"- Citation accuracy: {record.quality_report.scores.citation_accuracy}",
+                f"- Context coverage: {record.quality_report.scores.context_coverage}",
+                f"- Next action: {record.quality_report.next_action}",
+                f"- Summary: {record.quality_report.summary}",
+            ]
+        )
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -64,6 +87,9 @@ def _sanitize_run(record: RunRecord) -> RunRecord:
         citation_passed=record.citation_passed,
         fallback_reason=record.fallback_reason,
         created_at=record.created_at,
+        citation_report=record.citation_report,
+        context_grade=record.context_grade,
+        quality_report=record.quality_report,
     )
 
 
@@ -81,4 +107,42 @@ def _run_from_dict(data: dict[str, object]) -> RunRecord:
         citation_passed=bool(data["citation_passed"]),
         fallback_reason=data.get("fallback_reason"),
         created_at=data.get("created_at"),
+        citation_report=_citation_report_from_dict(data.get("citation_report")),
+        context_grade=_context_grade_from_dict(data.get("context_grade")),
+        quality_report=_quality_report_from_dict(data.get("quality_report")),
+    )
+
+
+def _citation_report_from_dict(data: object) -> CitationReport | None:
+    if not isinstance(data, dict):
+        return None
+    return CitationReport(
+        passed=bool(data["passed"]),
+        total_citations=int(data["total_citations"]),
+        valid_citations=int(data["valid_citations"]),
+        issues=[CitationIssue(**item) for item in data.get("issues", [])],
+        warnings=[CitationIssue(**item) for item in data.get("warnings", [])],
+    )
+
+
+def _context_grade_from_dict(data: object) -> ContextGrade | None:
+    if not isinstance(data, dict):
+        return None
+    return ContextGrade(
+        relevance_score=int(data["relevance_score"]),
+        coverage_score=int(data["coverage_score"]),
+        source_coverage=int(data["source_coverage"]),
+        missing_terms=list(data.get("missing_terms", [])),
+        needs_more_context=bool(data.get("needs_more_context", False)),
+    )
+
+
+def _quality_report_from_dict(data: object) -> QualityReport | None:
+    if not isinstance(data, dict):
+        return None
+    return QualityReport(
+        scores=QualityScores(**data["scores"]),
+        rewrite_required=bool(data["rewrite_required"]),
+        next_action=str(data["next_action"]),
+        summary=str(data["summary"]),
     )

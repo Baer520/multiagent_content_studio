@@ -7,9 +7,15 @@ from uuid import uuid4
 
 from studio.config import StudioConfig
 from studio.graph import run_mvp_graph
-from studio.ingestion import load_documents, split_documents
+from studio.ingestion import load_documents_with_report, split_documents
 from studio.llms import ModelRouter
-from studio.models.schemas import ArticleResult, CollectionInfo, IngestReport, RunRecord, TraceEvent
+from studio.models.schemas import (
+    ArticleResult,
+    CollectionInfo,
+    IngestReport,
+    RunRecord,
+    TraceEvent,
+)
 from studio.retrieval import Retriever
 from studio.runs import LocalRunStore, export_run_markdown
 from studio.vectorstores import build_vector_store
@@ -22,13 +28,15 @@ class ContentStudio:
         self.run_store = LocalRunStore(self.config.runs_dir or (self.config.root_dir / "data" / "runs"))
 
     def ingest_documents(self, path: str | Path, collection_name: str) -> IngestReport:
-        documents = load_documents(path)
+        documents, pdf_reports, failed_documents = load_documents_with_report(path)
         chunks = split_documents(documents, self.config.chunk_size, self.config.chunk_overlap)
         self.store.upsert_documents(collection_name, chunks)
         return IngestReport(
             collection_name=collection_name,
             indexed_documents=len(documents),
             chunk_count=len(chunks),
+            failed_documents=failed_documents,
+            pdf_reports=pdf_reports,
         )
 
     def create_article(self, topic: str, collection_name: str) -> ArticleResult:
@@ -51,6 +59,9 @@ class ContentStudio:
             model_calls=result.model_calls,
             trace_events=trace_events,
             fallback_reason=result.fallback_reason,
+            citation_report=result.citation_report,
+            context_grade=result.context_grade,
+            quality_report=result.quality_report,
         )
         self.run_store.save(
             RunRecord(
@@ -66,6 +77,9 @@ class ContentStudio:
                 citation_passed=result.citation_passed,
                 fallback_reason=result.fallback_reason,
                 created_at=datetime.now(UTC).isoformat(),
+                citation_report=result.citation_report,
+                context_grade=result.context_grade,
+                quality_report=result.quality_report,
             )
         )
         return result
@@ -86,6 +100,7 @@ class ContentStudio:
             "model": model_call.model if model_call else None,
             "fallback_used": model_call.fallback_used if model_call else False,
             "fallback_reason": record.fallback_reason,
+            "quality": _quality_summary(record),
             "created_at": record.created_at,
         }
 
@@ -123,3 +138,16 @@ def _trace_events(task_id: str, result: ArticleResult, trace_mode: str) -> list[
             error_summary=model_call.error_summary if model_call else None,
         )
     ]
+
+
+def _quality_summary(record: RunRecord) -> dict[str, object] | None:
+    if record.quality_report is None:
+        return None
+    return {
+        "overall": record.quality_report.scores.overall,
+        "citation_accuracy": record.quality_report.scores.citation_accuracy,
+        "context_coverage": record.quality_report.scores.context_coverage,
+        "rewrite_required": record.quality_report.rewrite_required,
+        "next_action": record.quality_report.next_action,
+        "summary": record.quality_report.summary,
+    }

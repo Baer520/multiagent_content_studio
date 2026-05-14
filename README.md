@@ -2,7 +2,7 @@
 
 基于 `PRD.md` 初始化的 LangChain / LangGraph / RAG 内容创作实战项目。
 
-当前代码已完成 **Phase 1 MVP 链路**，并推进到 **Phase 2A/2B**：本地 JSON fallback 与真实 Milvus + BGE embedding 可以通过 `.env` 切换，生成侧默认保持 deterministic，可通过配置 opt-in 接入 DeepSeek，并支持本地任务持久化、`status` / `export` 和 metadata-only trace。
+当前代码已完成 **Phase 1 MVP 链路**，并推进到 **Phase 2A/2B/2C/3A**：本地 JSON fallback 与真实 Milvus + BGE embedding 可以通过 `.env` 切换，生成侧默认保持 deterministic，可通过配置 opt-in 接入 DeepSeek，并支持本地任务持久化、`status` / `export`、metadata-only trace、PDF 解析质量报告和 rules-only 质量评估闭环。
 
 ## 当前能力
 
@@ -18,6 +18,8 @@
 10. 使用 retrieval parity 工具对比 reference store 与 candidate store 的检索命中情况。
 11. 使用 `MODEL_PROVIDER=deepseek` opt-in 接入 DeepSeek OpenAI-compatible endpoint，失败时按配置重试并降级到 deterministic writer。
 12. 使用本地 JSON run store 保存 `create` 结果，并通过 `status` / `export` 查看任务状态、文章、引用、检索 metadata 和模型调用摘要。
+13. `ingest` 会为 PDF 返回解析报告，记录页数、空白页、失败文件和 PDF chunk 的 page/section metadata。
+14. `create` 会输出 citation report、context grade 和 quality report，`status` / `export` 可查看质量摘要和评估结论。
 
 ## 快速开始
 
@@ -87,6 +89,10 @@ $env:PYTHONPATH='src'
 
 `create` 会返回 `task_id` 和 `status`，并把结果保存到 `RUNS_DIR`。`status` 返回任务状态、collection、provider/model 和 fallback 信息；`export` 支持 Markdown 与 JSON。JSON export 会保留引用、检索片段 metadata、模型调用摘要和 trace metadata，但不会导出 API key 或 retrieved chunk 原文。
 
+PDF 会在 `ingest` 返回 JSON 中增加 `pdf_reports`。每个报告包含 `source`、`pages_total`、`pages_loaded`、`pages_failed`、`empty_pages`、`status` 和 `error_summary`。空白页不会进入索引；损坏 PDF 会记录到 `failed_documents` 和 `pdf_reports`，同目录下其他 Markdown/TXT/PDF 文件会继续处理。PDF chunks 会保留 `source`、`title`、`file_type=".pdf"`、`page`，并推断 `section`：优先使用页面首个短非空行，其次文件标题，最后 `page_<page>`。
+
+Phase 3A 的质量评估是 deterministic rules-only，不调用 LLM Judge。`create` 会生成 `citation_report`、`context_grade` 和 `quality_report`；Markdown export 会增加 `## Quality` 小节，JSON export 会包含完整质量报告。`status` 会返回 `quality` 摘要，包括 overall、citation accuracy、context coverage、rewrite_required 和 next_action。
+
 ## 项目结构
 
 - `PRD.md`：产品需求、阶段规划和验收标准。
@@ -134,6 +140,22 @@ $env:PYTHONPATH='src'
 - `create` 输出包含 `task_id` 和 `status`，并将任务结果保存到 `RUNS_DIR`。
 - `status` / `export` 可读取本地 run；metadata-only trace 不记录 API key、完整 prompt 或 retrieved chunk 原文。
 
+## Phase 2C 当前验收口径
+
+- `ingest` 能加载 PDF 并返回 `pdf_reports` 解析质量报告。
+- PDF chunk metadata 包含 `source`、`title`、`file_type`、`page`、`section` 和稳定 `chunk_id`。
+- 空白 PDF 页会记录到 `empty_pages`，不会写入索引。
+- 损坏 PDF 会记录到 `failed_documents` 和 failed `pdf_reports`，不影响同目录其他文件索引。
+- local JSON backend 和 Milvus backend 都能保留 PDF page/section metadata。
+
+## Phase 3A 当前验收口径
+
+- `verify_citations` 保持布尔兼容，同时新增 citation report，能区分 missing chunk、empty evidence、evidence not in chunk 和 weak support warning。
+- Context Grader 输出 relevance、coverage、source coverage、missing terms 和 needs_more_context。
+- Quality report 输出 QualityScores、rewrite_required、next_action 和 summary。
+- `create`、`status`、`export --format markdown|json` 都能展示或导出质量结果。
+- Golden set 扩展到至少 5 个 cases，并输出每个 case 的 retrieval hit、citation accuracy、coverage 和 failures。
+
 ## 下一步实现方向
 
 1. 将 retrieval parity 工具接入常规 CLI 或评估流程，对比 local fallback 与 Milvus 在 golden set 上的命中情况。
@@ -141,4 +163,4 @@ $env:PYTHONPATH='src'
 3. 将 metadata-only trace 发送到真实 LangSmith，并保持不记录 chunk 原文和密钥。
 4. 扩展 Qwen / 豆包 Provider，所有 base URL 和 API key 继续从 `.env` 读取。
 5. 使用 LangGraph `StateGraph` 实现 Agentic RAG 条件路由。
-6. 在 Phase 2C / Phase 3 继续完善 PDF 解析质量报告、rerank 和引用语义校验。
+6. 在 Phase 3B/3C 继续完善 BGE reranker、语义切分 A/B、LLM Judge 和按节点模型路由。

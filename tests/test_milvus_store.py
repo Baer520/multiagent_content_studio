@@ -114,6 +114,36 @@ class MilvusVectorStoreTests(unittest.TestCase):
         self.assertEqual(chunks[0].source, "a.md")
         self.assertGreater(chunks[0].score, 0)
 
+    def test_pdf_metadata_survives_milvus_insert_and_search(self):
+        client = FakeMilvusClient()
+        store = MilvusVectorStore(
+            uri="./milvus.db",
+            embedding_model=TinyEmbeddingModel(),
+            client=client,
+        )
+        store.upsert_documents(
+            "pdfs",
+            [
+                Document(
+                    page_content="aaa pdf metadata",
+                    metadata={
+                        "chunk_id": "paper_2_0_0",
+                        "source": "paper.pdf",
+                        "title": "paper",
+                        "file_type": ".pdf",
+                        "page": 2,
+                        "section": "Executive Summary",
+                    },
+                )
+            ],
+        )
+
+        chunks = store.search("pdfs", "aaa", top_k=1)
+
+        self.assertEqual(chunks[0].metadata["file_type"], ".pdf")
+        self.assertEqual(chunks[0].metadata["page"], 2)
+        self.assertEqual(chunks[0].metadata["section"], "Executive Summary")
+
     def test_list_collections_reports_milvus_metadata(self):
         client = FakeMilvusClient()
         store = MilvusVectorStore(

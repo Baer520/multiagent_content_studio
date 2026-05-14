@@ -9,10 +9,23 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True)
+class GoldenCaseResult:
+    case_id: str
+    retrieval_hit: bool
+    citation_accuracy: int
+    coverage_score: int
+    missing_sources: list[str] = field(default_factory=list)
+    missing_chunk_ids: list[str] = field(default_factory=list)
+    missing_terms: list[str] = field(default_factory=list)
+    passed: bool = False
+
+
+@dataclass(frozen=True)
 class GoldenSetReport:
     total_cases: int
     passed_cases: int
     failures: list[str] = field(default_factory=list)
+    case_results: list[GoldenCaseResult] = field(default_factory=list)
 
     @property
     def passed(self) -> bool:
@@ -66,21 +79,46 @@ def run_golden_set(
 ) -> GoldenSetReport:
     cases = load_golden_set(golden_set_path)
     failures: list[str] = []
+    case_results: list[GoldenCaseResult] = []
     for case in cases:
         result = studio.create_article(str(case["question"]), collection_name)
         sources = {Path(chunk.source).name for chunk in result.retrieved_chunks}
         expected_sources = {Path(source).name for source in case.get("expected_sources", [])}
+        chunk_ids = {chunk.chunk_id for chunk in result.retrieved_chunks}
+        expected_chunk_ids = set(case.get("expected_chunk_ids", []))
         content = "\n".join([result.article, *(chunk.content for chunk in result.retrieved_chunks)])
         missing_sources = sorted(expected_sources - sources)
+        missing_chunk_ids = sorted(expected_chunk_ids - chunk_ids)
+        expected_terms = list(case.get("expected_coverage_points", []) or case.get("must_include_terms", []))
         missing_terms = [
             term
-            for term in case.get("must_include_terms", [])
+            for term in expected_terms
             if str(term).lower() not in content.lower()
         ]
-        if missing_sources or missing_terms or not result.citation_passed:
+        citation_accuracy = (
+            result.quality_report.scores.citation_accuracy
+            if result.quality_report
+            else (100 if result.citation_passed else 0)
+        )
+        coverage_score = result.context_grade.coverage_score if result.context_grade else 0
+        case_passed = not missing_sources and not missing_chunk_ids and not missing_terms and result.citation_passed
+        case_results.append(
+            GoldenCaseResult(
+                case_id=str(case.get("id", "<unknown>")),
+                retrieval_hit=not missing_sources and not missing_chunk_ids,
+                citation_accuracy=citation_accuracy,
+                coverage_score=coverage_score,
+                missing_sources=missing_sources,
+                missing_chunk_ids=missing_chunk_ids,
+                missing_terms=[str(term) for term in missing_terms],
+                passed=case_passed,
+            )
+        )
+        if not case_passed:
             failures.append(
                 f"{case.get('id', '<unknown>')}: "
                 f"missing_sources={missing_sources}, "
+                f"missing_chunk_ids={missing_chunk_ids}, "
                 f"missing_terms={missing_terms}, "
                 f"citation_passed={result.citation_passed}"
             )
@@ -88,6 +126,7 @@ def run_golden_set(
         total_cases=len(cases),
         passed_cases=len(cases) - len(failures),
         failures=failures,
+        case_results=case_results,
     )
 
 

@@ -71,13 +71,18 @@ class Phase2BCliTests(unittest.TestCase):
 
             self.assertEqual(create_payload["status"], "succeeded")
             self.assertIn("article", create_payload)
+            self.assertIn("citation_report", create_payload)
+            self.assertIn("context_grade", create_payload)
+            self.assertIn("quality_report", create_payload)
             status_payload = json.loads(status_stdout.getvalue())
             self.assertEqual(status_payload["task_id"], task_id)
             self.assertEqual(status_payload["status"], "succeeded")
             self.assertEqual(status_payload["provider"], "local")
+            self.assertEqual(status_payload["quality"]["next_action"], "ready")
             export_payload = json.loads(export_json_stdout.getvalue())
             self.assertEqual(export_payload["task_id"], task_id)
             self.assertIn("model_calls", export_payload)
+            self.assertIn("quality_report", export_payload)
             self.assertNotIn("api_key", export_json_stdout.getvalue().lower())
             self.assertEqual(export_payload["retrieved_chunks"][0]["content"], "")
             self.assertEqual(
@@ -85,6 +90,7 @@ class Phase2BCliTests(unittest.TestCase):
                 (docs / "note.md").as_posix(),
             )
             self.assertIn("## Citations", export_md_stdout.getvalue())
+            self.assertIn("## Quality", export_md_stdout.getvalue())
 
     def test_status_missing_task_id_exits_with_clear_error(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -2,7 +2,17 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from studio.models import Citation, RetrievedChunk, RunRecord, ModelCallSummary, TraceEvent
+from studio.models import (
+    Citation,
+    CitationReport,
+    ContextGrade,
+    ModelCallSummary,
+    QualityReport,
+    QualityScores,
+    RetrievedChunk,
+    RunRecord,
+    TraceEvent,
+)
 from studio.runs import LocalRunStore, export_run_markdown
 
 
@@ -54,6 +64,29 @@ class RunStoreTests(unittest.TestCase):
                 ],
                 citation_passed=True,
                 fallback_reason=None,
+                citation_report=CitationReport(
+                    passed=True,
+                    total_citations=1,
+                    valid_citations=1,
+                ),
+                context_grade=ContextGrade(
+                    relevance_score=90,
+                    coverage_score=80,
+                    source_coverage=1,
+                ),
+                quality_report=QualityReport(
+                    scores=QualityScores(
+                        retrieval_relevance=90,
+                        context_coverage=80,
+                        faithfulness=100,
+                        citation_accuracy=100,
+                        readability=80,
+                        overall=90,
+                    ),
+                    rewrite_required=False,
+                    next_action="ready",
+                    summary="Quality checks passed.",
+                ),
             )
 
             store.save(record)
@@ -61,6 +94,7 @@ class RunStoreTests(unittest.TestCase):
 
             self.assertEqual(loaded.task_id, "task_123")
             self.assertEqual(loaded.retrieved_chunks[0].content, "")
+            self.assertEqual(loaded.quality_report.next_action, "ready")
             payload = (Path(tmp) / "task_123.json").read_text(encoding="utf-8")
             self.assertNotIn("secret raw chunk text", payload)
             self.assertNotIn("api_key", payload.lower())
@@ -86,6 +120,19 @@ class RunStoreTests(unittest.TestCase):
             trace_events=[],
             citation_passed=True,
             fallback_reason=None,
+            quality_report=QualityReport(
+                scores=QualityScores(
+                    retrieval_relevance=90,
+                    context_coverage=80,
+                    faithfulness=100,
+                    citation_accuracy=100,
+                    readability=80,
+                    overall=90,
+                ),
+                rewrite_required=False,
+                next_action="ready",
+                summary="Quality checks passed.",
+            ),
         )
 
         markdown = export_run_markdown(record)
@@ -93,6 +140,8 @@ class RunStoreTests(unittest.TestCase):
         self.assertIn("# Phase 2B", markdown)
         self.assertIn("## Citations", markdown)
         self.assertIn("- [C1] note.md / c1", markdown)
+        self.assertIn("## Quality", markdown)
+        self.assertIn("Overall: 90", markdown)
 
     def test_missing_task_id_raises_clear_error(self):
         with tempfile.TemporaryDirectory() as tmp:
