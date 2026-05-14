@@ -28,6 +28,10 @@ class ConfigEnvTests(unittest.TestCase):
                         "MODEL_MAX_RETRIES=2",
                         "RUNS_DIR=data/runs",
                         "TRACE_MODE=metadata_only",
+                        "RERANKER_PROVIDER=bge",
+                        "RERANKER_MODEL_NAME=BAAI/bge-reranker-base",
+                        "RERANKER_TOP_N=4",
+                        "RERANKER_CANDIDATE_MULTIPLIER=3",
                     ]
                 ),
                 encoding="utf-8",
@@ -53,6 +57,10 @@ class ConfigEnvTests(unittest.TestCase):
             self.assertEqual(config.model_max_retries, 2)
             self.assertEqual(config.runs_dir, root / "data" / "runs")
             self.assertEqual(config.trace_mode, "metadata_only")
+            self.assertEqual(config.reranker_provider, "bge")
+            self.assertEqual(config.reranker_model_name, "BAAI/bge-reranker-base")
+            self.assertEqual(config.reranker_top_n, 4)
+            self.assertEqual(config.reranker_candidate_multiplier, 3)
 
     def test_environment_variables_override_dotenv_values(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -82,6 +90,13 @@ class ConfigEnvTests(unittest.TestCase):
             self.assertIsNone(config.milvus_uri)
             self.assertIsNone(config.embedding_model_name)
             self.assertIsNone(config.embedding_dimension)
+
+    def test_env_example_does_not_contain_nonempty_api_keys(self):
+        env_example = Path(".env.example").read_text(encoding="utf-8")
+
+        for line in env_example.splitlines():
+            if line.startswith(("DEEPSEEK_API_KEY=", "QWEN_API_KEY=", "DOUBAO_API_KEY=")):
+                self.assertEqual(line.split("=", 1)[1], "")
 
 
 if __name__ == "__main__":

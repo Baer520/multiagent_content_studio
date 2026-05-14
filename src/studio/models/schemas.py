@@ -67,6 +67,17 @@ class QualityReport:
 
 
 @dataclass(frozen=True)
+class RerankSummary:
+    provider: str
+    model: str | None
+    candidate_count: int
+    returned_count: int
+    latency_ms: int = 0
+    fallback_used: bool = False
+    error_summary: str | None = None
+
+
+@dataclass(frozen=True)
 class PdfParseReport:
     source: str
     pages_total: int
@@ -113,6 +124,7 @@ class ArticleResult:
     citation_report: CitationReport | None = None
     context_grade: ContextGrade | None = None
     quality_report: QualityReport | None = None
+    rerank_summary: RerankSummary | None = None
 
 
 @dataclass(frozen=True)
@@ -154,3 +166,4 @@ class RunRecord:
     citation_report: CitationReport | None = None
     context_grade: ContextGrade | None = None
     quality_report: QualityReport | None = None
+    rerank_summary: RerankSummary | None = None

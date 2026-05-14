@@ -1,10 +1,29 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from studio.config import StudioConfig
 from studio.evaluation.golden import load_golden_set, run_golden_set
+from studio.models import RerankSummary
 from studio.studio import ContentStudio
+
+
+class FakeReranker:
+    def rerank(self, query, chunks, top_n):
+        return type(
+            "Result",
+            (),
+            {
+                "chunks": chunks[:top_n],
+                "summary": RerankSummary(
+                    provider="bge",
+                    model="fake-reranker",
+                    candidate_count=len(chunks),
+                    returned_count=min(top_n, len(chunks)),
+                ),
+            },
+        )()
 
 
 class GoldenSetTests(unittest.TestCase):
@@ -68,6 +87,44 @@ class GoldenSetTests(unittest.TestCase):
             self.assertTrue(all(case.retrieval_hit for case in report.case_results))
             self.assertTrue(all(case.citation_accuracy >= 100 for case in report.case_results))
             self.assertTrue(all(case.coverage_score >= 50 for case in report.case_results))
+
+    def test_golden_set_case_results_include_rerank_provider_when_enabled(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            docs = root / "docs"
+            docs.mkdir()
+            (docs / "langgraph_rag.md").write_text(
+                "# LangGraph\n\nLangGraph models stateful workflows.",
+                encoding="utf-8",
+            )
+            golden_path = root / "golden_set.yaml"
+            golden_path.write_text(
+                """cases:
+  - id: stateful_workflows
+    question: "What does LangGraph model?"
+    expected_sources:
+      - "langgraph_rag.md"
+    expected_coverage_points:
+      - "stateful"
+""",
+                encoding="utf-8",
+            )
+            studio = ContentStudio(
+                StudioConfig(
+                    root_dir=root,
+                    index_dir=root / "indexes",
+                    default_top_k=1,
+                    reranker_provider="bge",
+                    reranker_model_name="fake-reranker",
+                )
+            )
+            studio.ingest_documents(docs, "notes")
+
+            with patch("studio.studio.BgeReranker", return_value=FakeReranker()):
+                report = run_golden_set(studio, golden_path, "notes")
+
+            self.assertEqual(report.case_results[0].rerank_provider, "bge")
+            self.assertFalse(report.case_results[0].rerank_fallback_used)
 
 
 if __name__ == "__main__":

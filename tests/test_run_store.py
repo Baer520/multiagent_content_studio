@@ -10,6 +10,7 @@ from studio.models import (
     QualityReport,
     QualityScores,
     RetrievedChunk,
+    RerankSummary,
     RunRecord,
     TraceEvent,
 )
@@ -87,6 +88,14 @@ class RunStoreTests(unittest.TestCase):
                     next_action="ready",
                     summary="Quality checks passed.",
                 ),
+                rerank_summary=RerankSummary(
+                    provider="bge",
+                    model="BAAI/bge-reranker-base",
+                    candidate_count=6,
+                    returned_count=2,
+                    latency_ms=12,
+                    fallback_used=False,
+                ),
             )
 
             store.save(record)
@@ -95,6 +104,7 @@ class RunStoreTests(unittest.TestCase):
             self.assertEqual(loaded.task_id, "task_123")
             self.assertEqual(loaded.retrieved_chunks[0].content, "")
             self.assertEqual(loaded.quality_report.next_action, "ready")
+            self.assertEqual(loaded.rerank_summary.provider, "bge")
             payload = (Path(tmp) / "task_123.json").read_text(encoding="utf-8")
             self.assertNotIn("secret raw chunk text", payload)
             self.assertNotIn("api_key", payload.lower())

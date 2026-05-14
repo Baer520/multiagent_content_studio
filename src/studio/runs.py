@@ -13,6 +13,7 @@ from studio.models import (
     QualityReport,
     QualityScores,
     RetrievedChunk,
+    RerankSummary,
     RunRecord,
     TraceEvent,
 )
@@ -90,6 +91,7 @@ def _sanitize_run(record: RunRecord) -> RunRecord:
         citation_report=record.citation_report,
         context_grade=record.context_grade,
         quality_report=record.quality_report,
+        rerank_summary=record.rerank_summary,
     )
 
 
@@ -110,6 +112,7 @@ def _run_from_dict(data: dict[str, object]) -> RunRecord:
         citation_report=_citation_report_from_dict(data.get("citation_report")),
         context_grade=_context_grade_from_dict(data.get("context_grade")),
         quality_report=_quality_report_from_dict(data.get("quality_report")),
+        rerank_summary=_rerank_summary_from_dict(data.get("rerank_summary")),
     )
 
 
@@ -145,4 +148,18 @@ def _quality_report_from_dict(data: object) -> QualityReport | None:
         rewrite_required=bool(data["rewrite_required"]),
         next_action=str(data["next_action"]),
         summary=str(data["summary"]),
+    )
+
+
+def _rerank_summary_from_dict(data: object) -> RerankSummary | None:
+    if not isinstance(data, dict):
+        return None
+    return RerankSummary(
+        provider=str(data["provider"]),
+        model=data.get("model"),
+        candidate_count=int(data["candidate_count"]),
+        returned_count=int(data["returned_count"]),
+        latency_ms=int(data.get("latency_ms", 0)),
+        fallback_used=bool(data.get("fallback_used", False)),
+        error_summary=data.get("error_summary"),
     )

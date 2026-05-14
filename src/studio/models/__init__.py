@@ -11,6 +11,7 @@ from studio.models.schemas import (
     QualityScores,
     QualityReport,
     RetrievedChunk,
+    RerankSummary,
     RunRecord,
     TraceEvent,
 )
@@ -28,6 +29,7 @@ __all__ = [
     "QualityScores",
     "QualityReport",
     "RetrievedChunk",
+    "RerankSummary",
     "RunRecord",
     "TraceEvent",
 ]

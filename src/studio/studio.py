@@ -13,10 +13,11 @@ from studio.models.schemas import (
     ArticleResult,
     CollectionInfo,
     IngestReport,
+    RerankSummary,
     RunRecord,
     TraceEvent,
 )
-from studio.retrieval import Retriever
+from studio.retrieval import BgeReranker, Retriever
 from studio.runs import LocalRunStore, export_run_markdown
 from studio.vectorstores import build_vector_store
 
@@ -40,7 +41,13 @@ class ContentStudio:
         )
 
     def create_article(self, topic: str, collection_name: str) -> ArticleResult:
-        retriever = Retriever(self.store, self.config.default_top_k)
+        retriever = Retriever(
+            self.store,
+            self.config.default_top_k,
+            reranker=_build_reranker(self.config),
+            candidate_multiplier=self.config.reranker_candidate_multiplier,
+            reranker_top_n=self.config.reranker_top_n or self.config.default_top_k,
+        )
         task_id = f"task_{uuid4().hex}"
         router = ModelRouter(self.config)
         result = run_mvp_graph(topic, collection_name, retriever, router)
@@ -62,6 +69,7 @@ class ContentStudio:
             citation_report=result.citation_report,
             context_grade=result.context_grade,
             quality_report=result.quality_report,
+            rerank_summary=result.rerank_summary,
         )
         self.run_store.save(
             RunRecord(
@@ -80,6 +88,7 @@ class ContentStudio:
                 citation_report=result.citation_report,
                 context_grade=result.context_grade,
                 quality_report=result.quality_report,
+                rerank_summary=result.rerank_summary,
             )
         )
         return result
@@ -101,6 +110,7 @@ class ContentStudio:
             "fallback_used": model_call.fallback_used if model_call else False,
             "fallback_reason": record.fallback_reason,
             "quality": _quality_summary(record),
+            "rerank": _rerank_summary(record.rerank_summary),
             "created_at": record.created_at,
         }
 
@@ -123,7 +133,7 @@ def _trace_events(task_id: str, result: ArticleResult, trace_mode: str) -> list[
     if trace_mode != "metadata_only":
         return []
     model_call = result.model_calls[0] if result.model_calls else None
-    return [
+    events = [
         TraceEvent(
             task_id=task_id,
             step="write",
@@ -138,6 +148,23 @@ def _trace_events(task_id: str, result: ArticleResult, trace_mode: str) -> list[
             error_summary=model_call.error_summary if model_call else None,
         )
     ]
+    if result.rerank_summary is not None:
+        events.insert(
+            0,
+            TraceEvent(
+                task_id=task_id,
+                step="rerank",
+                provider=result.rerank_summary.provider,
+                model=result.rerank_summary.model,
+                latency_ms=result.rerank_summary.latency_ms,
+                chunk_refs=[
+                    {"chunk_id": chunk.chunk_id, "source": chunk.source}
+                    for chunk in result.retrieved_chunks
+                ],
+                error_summary=result.rerank_summary.error_summary,
+            ),
+        )
+    return events
 
 
 def _quality_summary(record: RunRecord) -> dict[str, object] | None:
@@ -150,4 +177,24 @@ def _quality_summary(record: RunRecord) -> dict[str, object] | None:
         "rewrite_required": record.quality_report.rewrite_required,
         "next_action": record.quality_report.next_action,
         "summary": record.quality_report.summary,
+    }
+
+
+def _build_reranker(config: StudioConfig):
+    if config.reranker_provider.lower() == "bge":
+        return BgeReranker(config.reranker_model_name)
+    return None
+
+
+def _rerank_summary(summary: RerankSummary | None) -> dict[str, object] | None:
+    if summary is None:
+        return None
+    return {
+        "provider": summary.provider,
+        "model": summary.model,
+        "candidate_count": summary.candidate_count,
+        "returned_count": summary.returned_count,
+        "latency_ms": summary.latency_ms,
+        "fallback_used": summary.fallback_used,
+        "error_summary": summary.error_summary,
     }

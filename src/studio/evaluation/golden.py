@@ -17,6 +17,8 @@ class GoldenCaseResult:
     missing_sources: list[str] = field(default_factory=list)
     missing_chunk_ids: list[str] = field(default_factory=list)
     missing_terms: list[str] = field(default_factory=list)
+    rerank_provider: str | None = None
+    rerank_fallback_used: bool = False
     passed: bool = False
 
 
@@ -111,6 +113,10 @@ def run_golden_set(
                 missing_sources=missing_sources,
                 missing_chunk_ids=missing_chunk_ids,
                 missing_terms=[str(term) for term in missing_terms],
+                rerank_provider=result.rerank_summary.provider if result.rerank_summary else None,
+                rerank_fallback_used=(
+                    result.rerank_summary.fallback_used if result.rerank_summary else False
+                ),
                 passed=case_passed,
             )
         )
