@@ -26,6 +26,7 @@ class Phase2BCliTests(unittest.TestCase):
                         "MODEL_PROVIDER=local",
                         "RUNS_DIR=data/runs",
                         "TRACE_MODE=metadata_only",
+                        "RERANKER_PROVIDER=none",
                     ]
                 ),
                 encoding="utf-8",
@@ -79,10 +80,12 @@ class Phase2BCliTests(unittest.TestCase):
             self.assertEqual(status_payload["status"], "succeeded")
             self.assertEqual(status_payload["provider"], "local")
             self.assertEqual(status_payload["quality"]["next_action"], "ready")
+            self.assertIsNone(status_payload["rerank"])
             export_payload = json.loads(export_json_stdout.getvalue())
             self.assertEqual(export_payload["task_id"], task_id)
             self.assertIn("model_calls", export_payload)
             self.assertIn("quality_report", export_payload)
+            self.assertIn("rerank_summary", export_payload)
             self.assertNotIn("api_key", export_json_stdout.getvalue().lower())
             self.assertEqual(export_payload["retrieved_chunks"][0]["content"], "")
             self.assertEqual(

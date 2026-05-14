@@ -28,6 +28,10 @@ class StudioConfig:
     model_max_retries: int = 2
     runs_dir: Path | None = None
     trace_mode: str = "off"
+    reranker_provider: str = "none"
+    reranker_model_name: str = "BAAI/bge-reranker-base"
+    reranker_top_n: int | None = None
+    reranker_candidate_multiplier: int = 3
     model_providers: dict[str, ModelProviderConfig] | None = None
 
     @classmethod
@@ -51,6 +55,14 @@ class StudioConfig:
             model_max_retries=int(_get_config(values, "MODEL_MAX_RETRIES", "2")),
             runs_dir=root / _get_config(values, "RUNS_DIR", "data/runs"),
             trace_mode=_get_config(values, "TRACE_MODE", "off"),
+            reranker_provider=_get_config(values, "RERANKER_PROVIDER", "none"),
+            reranker_model_name=_get_config(
+                values,
+                "RERANKER_MODEL_NAME",
+                "BAAI/bge-reranker-base",
+            ),
+            reranker_top_n=_get_optional_int_config(values, "RERANKER_TOP_N"),
+            reranker_candidate_multiplier=int(_get_config(values, "RERANKER_CANDIDATE_MULTIPLIER", "3")),
             model_providers={
                 "deepseek": ModelProviderConfig(
                     base_url=_get_optional_config(values, "DEEPSEEK_BASE_URL"),

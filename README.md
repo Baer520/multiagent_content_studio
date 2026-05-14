@@ -2,7 +2,7 @@
 
 基于 `PRD.md` 初始化的 LangChain / LangGraph / RAG 内容创作实战项目。
 
-当前代码已完成 **Phase 1 MVP 链路**，并推进到 **Phase 2A/2B/2C/3A**：本地 JSON fallback 与真实 Milvus + BGE embedding 可以通过 `.env` 切换，生成侧默认保持 deterministic，可通过配置 opt-in 接入 DeepSeek，并支持本地任务持久化、`status` / `export`、metadata-only trace、PDF 解析质量报告和 rules-only 质量评估闭环。
+当前代码已完成 **Phase 1 MVP 链路**，并推进到 **Phase 2A/2B/2C/3A/3B**：本地 JSON fallback 与真实 Milvus + BGE embedding 可以通过 `.env` 切换，生成侧默认保持 deterministic，可通过配置 opt-in 接入 DeepSeek，并支持本地任务持久化、`status` / `export`、metadata-only trace、PDF 解析质量报告、rules-only 质量评估闭环和 opt-in BGE reranker。
 
 ## 当前能力
 
@@ -20,6 +20,7 @@
 12. 使用本地 JSON run store 保存 `create` 结果，并通过 `status` / `export` 查看任务状态、文章、引用、检索 metadata 和模型调用摘要。
 13. `ingest` 会为 PDF 返回解析报告，记录页数、空白页、失败文件和 PDF chunk 的 page/section metadata。
 14. `create` 会输出 citation report、context grade 和 quality report，`status` / `export` 可查看质量摘要和评估结论。
+15. 设置 `RERANKER_PROVIDER=bge` 后，`create` 会在检索候选 chunks 后执行 BGE rerank，并保存 metadata-only rerank summary。
 
 ## 快速开始
 
@@ -57,6 +58,10 @@ MODEL_PROVIDER=local
 MODEL_MAX_RETRIES=2
 RUNS_DIR=data/runs
 TRACE_MODE=metadata_only
+RERANKER_PROVIDER=none
+RERANKER_MODEL_NAME=BAAI/bge-reranker-base
+RERANKER_TOP_N=5
+RERANKER_CANDIDATE_MULTIPLIER=3
 ```
 
 运行测试和基础验证：
@@ -92,6 +97,8 @@ $env:PYTHONPATH='src'
 PDF 会在 `ingest` 返回 JSON 中增加 `pdf_reports`。每个报告包含 `source`、`pages_total`、`pages_loaded`、`pages_failed`、`empty_pages`、`status` 和 `error_summary`。空白页不会进入索引；损坏 PDF 会记录到 `failed_documents` 和 `pdf_reports`，同目录下其他 Markdown/TXT/PDF 文件会继续处理。PDF chunks 会保留 `source`、`title`、`file_type=".pdf"`、`page`，并推断 `section`：优先使用页面首个短非空行，其次文件标题，最后 `page_<page>`。
 
 Phase 3A 的质量评估是 deterministic rules-only，不调用 LLM Judge。`create` 会生成 `citation_report`、`context_grade` 和 `quality_report`；Markdown export 会增加 `## Quality` 小节，JSON export 会包含完整质量报告。`status` 会返回 `quality` 摘要，包括 overall、citation accuracy、context coverage、rewrite_required 和 next_action。
+
+Phase 3B 的 reranker 默认关闭。设置 `RERANKER_PROVIDER=bge` 后，检索会先按 `RERANKER_CANDIDATE_MULTIPLIER` 扩大候选数，再用 `RERANKER_MODEL_NAME` 指定的 BGE CrossEncoder 重排，并返回 `RERANKER_TOP_N` 条。reranker 失败时会降级到原 score 排序，并在 `rerank_summary` 中记录 fallback；summary 不记录 query、chunk 原文或密钥。
 
 ## 项目结构
 
@@ -156,6 +163,14 @@ Phase 3A 的质量评估是 deterministic rules-only，不调用 LLM Judge。`cr
 - `create`、`status`、`export --format markdown|json` 都能展示或导出质量结果。
 - Golden set 扩展到至少 5 个 cases，并输出每个 case 的 retrieval hit、citation accuracy、coverage 和 failures。
 
+## Phase 3B 当前验收口径
+
+- `.env` 支持 `RERANKER_PROVIDER`、`RERANKER_MODEL_NAME`、`RERANKER_TOP_N` 和 `RERANKER_CANDIDATE_MULTIPLIER`。
+- `RERANKER_PROVIDER=none` 时保持现有检索排序。
+- `RERANKER_PROVIDER=bge` 时使用 BGE CrossEncoder rerank，失败时降级 identity 排序。
+- `create`、`status`、JSON export 和 metadata-only trace 都包含 rerank summary，但不记录 query 或 chunk 原文。
+- Golden set case result 可标记 rerank provider 和 fallback 状态。
+
 ## 下一步实现方向
 
 1. 将 retrieval parity 工具接入常规 CLI 或评估流程，对比 local fallback 与 Milvus 在 golden set 上的命中情况。
@@ -163,4 +178,4 @@ Phase 3A 的质量评估是 deterministic rules-only，不调用 LLM Judge。`cr
 3. 将 metadata-only trace 发送到真实 LangSmith，并保持不记录 chunk 原文和密钥。
 4. 扩展 Qwen / 豆包 Provider，所有 base URL 和 API key 继续从 `.env` 读取。
 5. 使用 LangGraph `StateGraph` 实现 Agentic RAG 条件路由。
-6. 在 Phase 3B/3C 继续完善 BGE reranker、语义切分 A/B、LLM Judge 和按节点模型路由。
+6. 在 Phase 3C 继续完善语义切分 A/B、LLM Judge 和按节点模型路由。
