@@ -78,6 +78,16 @@ class RerankSummary:
 
 
 @dataclass(frozen=True)
+class AgenticLoopSummary:
+    iterations: int
+    query_count: int
+    retrieved_count: int
+    needs_more_retrieval: bool
+    stop_reason: str
+    route_decisions: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
 class PdfParseReport:
     source: str
     pages_total: int
@@ -125,6 +135,7 @@ class ArticleResult:
     context_grade: ContextGrade | None = None
     quality_report: QualityReport | None = None
     rerank_summary: RerankSummary | None = None
+    agentic_loop_summary: AgenticLoopSummary | None = None
 
 
 @dataclass(frozen=True)
@@ -167,3 +178,4 @@ class RunRecord:
     context_grade: ContextGrade | None = None
     quality_report: QualityReport | None = None
     rerank_summary: RerankSummary | None = None
+    agentic_loop_summary: AgenticLoopSummary | None = None

@@ -33,6 +33,8 @@ class ConfigEnvTests(unittest.TestCase):
                         "RERANKER_TOP_N=4",
                         "RERANKER_CANDIDATE_MULTIPLIER=3",
                         "CHUNKING_STRATEGY=semantic",
+                        "GRAPH_MODE=agentic",
+                        "MAX_RETRIEVAL_ITERATIONS=3",
                     ]
                 ),
                 encoding="utf-8",
@@ -63,6 +65,8 @@ class ConfigEnvTests(unittest.TestCase):
             self.assertEqual(config.reranker_top_n, 4)
             self.assertEqual(config.reranker_candidate_multiplier, 3)
             self.assertEqual(config.chunking_strategy, "semantic")
+            self.assertEqual(config.graph_mode, "agentic")
+            self.assertEqual(config.max_retrieval_iterations, 3)
 
     def test_environment_variables_override_dotenv_values(self):
         with tempfile.TemporaryDirectory() as tmp:

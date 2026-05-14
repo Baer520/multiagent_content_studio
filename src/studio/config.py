@@ -29,6 +29,8 @@ class StudioConfig:
     model_max_retries: int = 2
     runs_dir: Path | None = None
     trace_mode: str = "off"
+    graph_mode: str = "mvp"
+    max_retrieval_iterations: int = 2
     reranker_provider: str = "none"
     reranker_model_name: str = "BAAI/bge-reranker-base"
     reranker_top_n: int | None = None
@@ -57,6 +59,8 @@ class StudioConfig:
             model_max_retries=int(_get_config(values, "MODEL_MAX_RETRIES", "2")),
             runs_dir=root / _get_config(values, "RUNS_DIR", "data/runs"),
             trace_mode=_get_config(values, "TRACE_MODE", "off"),
+            graph_mode=_get_config(values, "GRAPH_MODE", "mvp"),
+            max_retrieval_iterations=int(_get_config(values, "MAX_RETRIEVAL_ITERATIONS", "2")),
             reranker_provider=_get_config(values, "RERANKER_PROVIDER", "none"),
             reranker_model_name=_get_config(
                 values,

@@ -1,5 +1,6 @@
 from studio.models.schemas import (
     ArticleResult,
+    AgenticLoopSummary,
     Citation,
     CitationIssue,
     CitationReport,
@@ -18,6 +19,7 @@ from studio.models.schemas import (
 
 __all__ = [
     "ArticleResult",
+    "AgenticLoopSummary",
     "Citation",
     "CitationIssue",
     "CitationReport",

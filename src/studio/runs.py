@@ -16,6 +16,7 @@ from studio.models import (
     RerankSummary,
     RunRecord,
     TraceEvent,
+    AgenticLoopSummary,
 )
 
 
@@ -92,6 +93,7 @@ def _sanitize_run(record: RunRecord) -> RunRecord:
         context_grade=record.context_grade,
         quality_report=record.quality_report,
         rerank_summary=record.rerank_summary,
+        agentic_loop_summary=record.agentic_loop_summary,
     )
 
 
@@ -113,6 +115,7 @@ def _run_from_dict(data: dict[str, object]) -> RunRecord:
         context_grade=_context_grade_from_dict(data.get("context_grade")),
         quality_report=_quality_report_from_dict(data.get("quality_report")),
         rerank_summary=_rerank_summary_from_dict(data.get("rerank_summary")),
+        agentic_loop_summary=_agentic_loop_summary_from_dict(data.get("agentic_loop_summary")),
     )
 
 
@@ -162,4 +165,17 @@ def _rerank_summary_from_dict(data: object) -> RerankSummary | None:
         latency_ms=int(data.get("latency_ms", 0)),
         fallback_used=bool(data.get("fallback_used", False)),
         error_summary=data.get("error_summary"),
+    )
+
+
+def _agentic_loop_summary_from_dict(data: object) -> AgenticLoopSummary | None:
+    if not isinstance(data, dict):
+        return None
+    return AgenticLoopSummary(
+        iterations=int(data["iterations"]),
+        query_count=int(data["query_count"]),
+        retrieved_count=int(data["retrieved_count"]),
+        needs_more_retrieval=bool(data["needs_more_retrieval"]),
+        stop_reason=str(data["stop_reason"]),
+        route_decisions=list(data.get("route_decisions", [])),
     )
