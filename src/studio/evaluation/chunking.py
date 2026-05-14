@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from studio.config import StudioConfig
@@ -35,6 +35,9 @@ class ChunkingComparisonReport:
     winner: str
     strategy_results: list[ChunkingStrategyResult] = field(default_factory=list)
 
+    def to_dict(self) -> dict[str, object]:
+        return asdict(self)
+
 
 def compare_chunking_strategies(
     root_dir: str | Path,
@@ -44,6 +47,9 @@ def compare_chunking_strategies(
     strategies: tuple[str, str] = ("recursive", "semantic"),
 ) -> ChunkingComparisonReport:
     root = Path(root_dir)
+    golden_path = Path(golden_set_path)
+    if not golden_path.exists():
+        raise FileNotFoundError(f"Golden set does not exist: {golden_path}")
     results: list[ChunkingStrategyResult] = []
 
     for strategy in strategies:
