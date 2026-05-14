@@ -9,6 +9,7 @@ from studio.models import (
     CitationIssue,
     CitationReport,
     ContextGrade,
+    JudgeSummary,
     ModelCallSummary,
     QualityReport,
     QualityScores,
@@ -94,6 +95,7 @@ def _sanitize_run(record: RunRecord) -> RunRecord:
         quality_report=record.quality_report,
         rerank_summary=record.rerank_summary,
         agentic_loop_summary=record.agentic_loop_summary,
+        judge_summary=record.judge_summary,
     )
 
 
@@ -116,6 +118,7 @@ def _run_from_dict(data: dict[str, object]) -> RunRecord:
         quality_report=_quality_report_from_dict(data.get("quality_report")),
         rerank_summary=_rerank_summary_from_dict(data.get("rerank_summary")),
         agentic_loop_summary=_agentic_loop_summary_from_dict(data.get("agentic_loop_summary")),
+        judge_summary=_judge_summary_from_dict(data.get("judge_summary")),
     )
 
 
@@ -178,4 +181,17 @@ def _agentic_loop_summary_from_dict(data: object) -> AgenticLoopSummary | None:
         needs_more_retrieval=bool(data["needs_more_retrieval"]),
         stop_reason=str(data["stop_reason"]),
         route_decisions=list(data.get("route_decisions", [])),
+    )
+
+
+def _judge_summary_from_dict(data: object) -> JudgeSummary | None:
+    if not isinstance(data, dict):
+        return None
+    return JudgeSummary(
+        provider=str(data["provider"]),
+        model=data.get("model"),
+        latency_ms=int(data.get("latency_ms", 0)),
+        retry_count=int(data.get("retry_count", 0)),
+        fallback_used=bool(data.get("fallback_used", False)),
+        error_summary=data.get("error_summary"),
     )

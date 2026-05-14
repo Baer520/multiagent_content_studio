@@ -35,6 +35,9 @@ class ConfigEnvTests(unittest.TestCase):
                         "CHUNKING_STRATEGY=semantic",
                         "GRAPH_MODE=agentic",
                         "MAX_RETRIEVAL_ITERATIONS=3",
+                        "CRITIC_PROVIDER=deepseek",
+                        "CRITIC_MODEL_NAME=deepseek-chat",
+                        "CRITIC_MAX_RETRIES=3",
                     ]
                 ),
                 encoding="utf-8",
@@ -67,6 +70,9 @@ class ConfigEnvTests(unittest.TestCase):
             self.assertEqual(config.chunking_strategy, "semantic")
             self.assertEqual(config.graph_mode, "agentic")
             self.assertEqual(config.max_retrieval_iterations, 3)
+            self.assertEqual(config.critic_provider, "deepseek")
+            self.assertEqual(config.critic_model_name, "deepseek-chat")
+            self.assertEqual(config.critic_max_retries, 3)
 
     def test_environment_variables_override_dotenv_values(self):
         with tempfile.TemporaryDirectory() as tmp:

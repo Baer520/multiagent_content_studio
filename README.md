@@ -2,7 +2,7 @@
 
 基于 `PRD.md` 初始化的 LangChain / LangGraph / RAG 内容创作实战项目。
 
-当前代码已完成 **Phase 1 MVP 链路**，并推进到 **Phase 2A/2B/2C/3A/3B/3C/3D/4A**：本地 JSON fallback 与真实 Milvus + BGE embedding 可以通过 `.env` 切换，生成侧默认保持 deterministic，可通过配置 opt-in 接入 DeepSeek，并支持本地任务持久化、`status` / `export`、metadata-only trace、PDF 解析质量报告、rules-only 质量评估闭环、opt-in BGE reranker、opt-in semantic chunking A/B 评估、RAG evaluation report 和 opt-in LangGraph 条件检索循环。
+当前代码已完成 **Phase 1 MVP 链路**，并推进到 **Phase 2A/2B/2C/3A/3B/3C/3D/4A/4B**：本地 JSON fallback 与真实 Milvus + BGE embedding 可以通过 `.env` 切换，生成侧默认保持 deterministic，可通过配置 opt-in 接入 DeepSeek，并支持本地任务持久化、`status` / `export`、metadata-only trace、PDF 解析质量报告、rules-only 质量评估闭环、opt-in BGE reranker、opt-in semantic chunking A/B 评估、RAG evaluation report、opt-in LangGraph 条件检索循环和 optional LLM Judge critic。
 
 ## 当前能力
 
@@ -24,6 +24,7 @@
 16. 设置 `CHUNKING_STRATEGY=semantic` 后，`ingest` 会使用 deterministic semantic chunking，并可通过 Python API 对比 recursive 与 semantic 两种切分策略。
 17. 使用 `evaluate` 和 `evaluate-chunking` 输出标准 JSON 评估报告，聚合 golden set、质量评分、rerank 状态和 chunking A/B 结果。
 18. 设置 `GRAPH_MODE=agentic` 后，`create` 会使用 LangGraph `StateGraph` 执行 rules-only 条件检索循环，支持补充查询、最大迭代停止和 agentic loop summary。
+19. 设置 `CRITIC_PROVIDER=deepseek` 后，质量评估会 opt-in 调用 DeepSeek Judge；默认 `CRITIC_PROVIDER=rules` 仍保持 deterministic rules-only 路径。
 
 ## 快速开始
 
@@ -63,6 +64,9 @@ RUNS_DIR=data/runs
 TRACE_MODE=metadata_only
 GRAPH_MODE=mvp
 MAX_RETRIEVAL_ITERATIONS=2
+CRITIC_PROVIDER=rules
+CRITIC_MODEL_NAME=deepseek-chat
+CRITIC_MAX_RETRIES=2
 CHUNKING_STRATEGY=recursive
 RERANKER_PROVIDER=none
 RERANKER_MODEL_NAME=BAAI/bge-reranker-base
@@ -114,6 +118,8 @@ Phase 3D 将评估结果标准化为 JSON report。`evaluate` 会基于已有 co
 
 Phase 4A 的 LangGraph Agentic RAG 默认关闭。`GRAPH_MODE=mvp` 保持既有串行流程；`GRAPH_MODE=agentic` 会使用 LangGraph `StateGraph` 串联 `plan_queries -> retrieve -> grade_context -> write -> verify_and_score`。当检索上下文不足且未达到 `MAX_RETRIEVAL_ITERATIONS` 时，会生成补充查询并再次检索；达到上限后以 `stop_reason="max_iterations"` 输出。`status` / JSON export 会包含 `agentic_loop_summary`，metadata-only trace 只记录 plan/retrieve/grade/write 的 metadata，不记录 chunk 原文或 API key。
 
+Phase 4B 的 LLM Judge Critic 默认关闭。`CRITIC_PROVIDER=rules` 会继续使用 deterministic rules-only quality report；`CRITIC_PROVIDER=deepseek` 会通过 LangChain `ChatOpenAI` 调用 `DEEPSEEK_BASE_URL` / `DEEPSEEK_API_KEY` / `CRITIC_MODEL_NAME`，要求 Judge 返回结构化 JSON 评分。调用或解析失败会按 `CRITIC_MAX_RETRIES` 重试，仍失败则降级到 rules-only，并在 `judge_summary` 中记录 fallback。`create`、`status`、JSON export 和 metadata-only trace 都只记录 provider/model/latency/retry/fallback 等 metadata，不导出 API key、完整 prompt、retrieved chunk 原文或 raw judge output。
+
 ## 项目结构
 
 - `PRD.md`：产品需求、阶段规划和验收标准。
@@ -128,10 +134,10 @@ Phase 4A 的 LangGraph Agentic RAG 默认关闭。`GRAPH_MODE=mvp` 保持既有�
 - `src/studio/ingestion`：基于 LangChain document loaders、`Document` 和 text splitter 的文档加载与切分。
 - `src/studio/vectorstores`：向量库 adapter 边界，包括本地 JSON fallback、Milvus adapter 和配置化 store factory。
 - `src/studio/retrieval`：query planning、retriever、grader 和 reranker 边界。
-- `src/studio/agents`：writer、citation verifier、critic 等 Agent 边界。
+- `src/studio/agents`：writer、citation verifier、rules critic 和 optional Judge provider 等 Agent 边界。
 - `src/studio/llms`：模型路由器和 deterministic fallback provider。
 - `src/studio/runs.py`：本地 JSON run store 与 Markdown export。
-- `src/studio/graph`：MVP 串行编排流程和 Phase 4A LangGraph 条件检索循环。
+- `src/studio/graph`：MVP 串行编排流程、Phase 4A LangGraph 条件检索循环和统一 critic 边界接入。
 - `src/studio/evaluation`：golden set、retrieval parity、chunking A/B 与 RAG evaluation report 工具。
 - `src/studio/smoke.py`：Milvus + BGE 端到端 smoke test。
 - `tests`：切分、引用校验、golden set 和 MVP 工作流测试。
@@ -208,10 +214,18 @@ Phase 4A 的 LangGraph Agentic RAG 默认关闭。`GRAPH_MODE=mvp` 保持既有�
 - 多轮检索结果按 `chunk_id` 去重，并保留最高 score 的 chunk。
 - `create`、`status`、JSON export 和 metadata-only trace 都能保留 agentic loop metadata，但不导出 API key、prompt 全文或 retrieved chunk 原文。
 
+## Phase 4B 当前验收口径
+
+- `.env` 支持 `CRITIC_PROVIDER=rules|deepseek`、`CRITIC_MODEL_NAME` 和 `CRITIC_MAX_RETRIES`，默认仍为 `rules`。
+- `CRITIC_PROVIDER=rules` 保持现有 deterministic quality report，不调用真实模型。
+- `CRITIC_PROVIDER=deepseek` 使用 OpenAI-compatible DeepSeek endpoint 和 LangChain `ChatOpenAI`，结构化解析失败或调用失败后降级 rules-only。
+- MVP graph 和 agentic graph 都通过统一 critic boundary 返回 `quality_report` 和 `judge_summary`。
+- `create`、`status`、JSON export 和 metadata-only trace 都包含 judge metadata，但不导出 API key、完整 prompt、retrieved chunk 原文或 raw judge output。
+
 ## 下一步实现方向
 
-1. 引入 rules + optional LLM Judge 的 critic，但继续保证默认 deterministic 可回归。
-2. 扩展 Qwen / 豆包 Provider，所有 base URL 和 API key 继续从 `.env` 读取。
-3. 在 LangGraph 路径中接入 MCP 工具调用 metadata，并保持工具结果作为不可信数据。
-4. 将 metadata-only trace 发送到真实 LangSmith，并保持不记录 chunk 原文和密钥。
-5. 为 Milvus 后端补充更完整的 collection 管理能力，包括显式 drop/reset、索引参数和错误报告。
+1. 扩展 Qwen / 豆包 Provider，所有 base URL 和 API key 继续从 `.env` 读取。
+2. 在 LangGraph 路径中接入 MCP 工具调用 metadata，并保持工具结果作为不可信数据。
+3. 将 metadata-only trace 发送到真实 LangSmith，并保持不记录 chunk 原文和密钥。
+4. 为 Milvus 后端补充更完整的 collection 管理能力，包括显式 drop/reset、索引参数和错误报告。
+5. 增加更细粒度的节点级模型路由和成本预算策略。
