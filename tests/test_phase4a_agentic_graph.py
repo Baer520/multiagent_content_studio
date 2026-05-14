@@ -151,7 +151,7 @@ class AgenticWorkflowTests(unittest.TestCase):
             self.assertEqual(exported["agentic_loop_summary"]["stop_reason"], "context_sufficient")
             self.assertEqual(
                 [event.step for event in result.trace_events],
-                ["plan", "retrieve", "grade", "write"],
+                ["plan", "retrieve", "grade", "write", "judge"],
             )
             self.assertNotIn("LangGraph coordinates", str(exported["retrieved_chunks"]))
 

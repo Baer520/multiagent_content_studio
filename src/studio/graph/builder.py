@@ -4,7 +4,7 @@ import warnings
 from typing import Any
 
 from studio.agents import GroundedWriter, build_citation_report, verify_citations
-from studio.agents.critic import build_quality_report
+from studio.agents.critic import CriticRouter
 from studio.llms import ModelRouter
 from studio.models.schemas import AgenticLoopSummary, ArticleResult, RetrievedChunk
 from studio.retrieval import Retriever, grade_context, grade_retrieved_context
@@ -16,6 +16,7 @@ def run_mvp_graph(
     collection_name: str,
     retriever: Retriever,
     model_router: ModelRouter | None = None,
+    critic_router: CriticRouter | None = None,
 ) -> ArticleResult:
     queries = plan_queries(topic)
     retrieved_chunks = []
@@ -29,7 +30,14 @@ def run_mvp_graph(
     citation_passed = verify_citations(citations, retrieved_chunks)
     citation_report = build_citation_report(citations, retrieved_chunks)
     context_grade = grade_context(topic, retrieved_chunks, citations)
-    quality_report = build_quality_report(citation_report, context_grade, article)
+    critic = critic_router or CriticRouter()
+    quality_report, judge_summary = critic.judge(
+        article,
+        citations,
+        retrieved_chunks,
+        citation_report,
+        context_grade,
+    )
     model_call = getattr(router, "last_call", None)
     return ArticleResult(
         article=article,
@@ -42,6 +50,7 @@ def run_mvp_graph(
         context_grade=context_grade,
         quality_report=quality_report,
         rerank_summary=rerank_summary,
+        judge_summary=judge_summary,
     )
 
 
@@ -50,6 +59,7 @@ def run_agentic_graph(
     collection_name: str,
     retriever: Retriever,
     model_router: ModelRouter | None = None,
+    critic_router: CriticRouter | None = None,
     max_iterations: int = 2,
 ) -> ArticleResult:
     with warnings.catch_warnings():
@@ -66,7 +76,8 @@ def run_agentic_graph(
     workflow.add_node("retrieve", lambda state: _retrieve_node(state, retriever))
     workflow.add_node("grade_context", _grade_context_node)
     workflow.add_node("write", lambda state: _write_node(state, router))
-    workflow.add_node("verify_and_score", _verify_and_score_node)
+    critic = critic_router or CriticRouter()
+    workflow.add_node("verify_and_score", lambda state: _verify_and_score_node(state, critic))
     workflow.set_entry_point("plan_queries")
     workflow.add_edge("plan_queries", "retrieve")
     workflow.add_edge("retrieve", "grade_context")
@@ -172,14 +183,20 @@ def _write_node(state: dict[str, Any], router: ModelRouter) -> dict[str, Any]:
     }
 
 
-def _verify_and_score_node(state: dict[str, Any]) -> dict[str, Any]:
+def _verify_and_score_node(state: dict[str, Any], critic: CriticRouter) -> dict[str, Any]:
     retrieved_chunks = list(state.get("retrieved_chunks", []))
     citations = list(state.get("citations", []))
     article = str(state.get("article", ""))
     citation_passed = verify_citations(citations, retrieved_chunks)
     citation_report = build_citation_report(citations, retrieved_chunks)
     context_grade = grade_context(str(state["topic"]), retrieved_chunks, citations)
-    quality_report = build_quality_report(citation_report, context_grade, article)
+    quality_report, judge_summary = critic.judge(
+        article,
+        citations,
+        retrieved_chunks,
+        citation_report,
+        context_grade,
+    )
     model_call = state.get("model_call")
     summary = AgenticLoopSummary(
         iterations=int(state.get("iteration_count", 0)),
@@ -201,6 +218,7 @@ def _verify_and_score_node(state: dict[str, Any]) -> dict[str, Any]:
         quality_report=quality_report,
         rerank_summary=state.get("rerank_summary"),
         agentic_loop_summary=summary,
+        judge_summary=judge_summary,
     )
     return {**state, "result": result}
 

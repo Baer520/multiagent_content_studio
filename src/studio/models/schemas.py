@@ -88,6 +88,16 @@ class AgenticLoopSummary:
 
 
 @dataclass(frozen=True)
+class JudgeSummary:
+    provider: str
+    model: str | None
+    latency_ms: int = 0
+    retry_count: int = 0
+    fallback_used: bool = False
+    error_summary: str | None = None
+
+
+@dataclass(frozen=True)
 class PdfParseReport:
     source: str
     pages_total: int
@@ -136,6 +146,7 @@ class ArticleResult:
     quality_report: QualityReport | None = None
     rerank_summary: RerankSummary | None = None
     agentic_loop_summary: AgenticLoopSummary | None = None
+    judge_summary: JudgeSummary | None = None
 
 
 @dataclass(frozen=True)
@@ -179,3 +190,4 @@ class RunRecord:
     quality_report: QualityReport | None = None
     rerank_summary: RerankSummary | None = None
     agentic_loop_summary: AgenticLoopSummary | None = None
+    judge_summary: JudgeSummary | None = None

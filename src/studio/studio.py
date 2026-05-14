@@ -9,6 +9,7 @@ from studio.config import StudioConfig
 from studio.graph import run_agentic_graph, run_mvp_graph
 from studio.ingestion import load_documents_with_report, split_documents
 from studio.llms import ModelRouter
+from studio.agents.critic import CriticRouter
 from studio.models.schemas import (
     ArticleResult,
     CollectionInfo,
@@ -16,6 +17,7 @@ from studio.models.schemas import (
     RerankSummary,
     RunRecord,
     TraceEvent,
+    JudgeSummary,
 )
 from studio.retrieval import BgeReranker, Retriever
 from studio.runs import LocalRunStore, export_run_markdown
@@ -55,16 +57,18 @@ class ContentStudio:
         )
         task_id = f"task_{uuid4().hex}"
         router = ModelRouter(self.config)
+        critic = CriticRouter(self.config)
         if self.config.graph_mode.lower() == "agentic":
             result = run_agentic_graph(
                 topic,
                 collection_name,
                 retriever,
                 router,
+                critic,
                 max_iterations=self.config.max_retrieval_iterations,
             )
         else:
-            result = run_mvp_graph(topic, collection_name, retriever, router)
+            result = run_mvp_graph(topic, collection_name, retriever, router, critic)
         trace_events = _trace_events(
             task_id=task_id,
             result=result,
@@ -85,6 +89,7 @@ class ContentStudio:
             quality_report=result.quality_report,
             rerank_summary=result.rerank_summary,
             agentic_loop_summary=result.agentic_loop_summary,
+            judge_summary=result.judge_summary,
         )
         self.run_store.save(
             RunRecord(
@@ -105,6 +110,7 @@ class ContentStudio:
                 quality_report=result.quality_report,
                 rerank_summary=result.rerank_summary,
                 agentic_loop_summary=result.agentic_loop_summary,
+                judge_summary=result.judge_summary,
             )
         )
         return result
@@ -128,6 +134,7 @@ class ContentStudio:
             "quality": _quality_summary(record),
             "rerank": _rerank_summary(record.rerank_summary),
             "agentic_loop": _agentic_loop_summary(record.agentic_loop_summary),
+            "judge": _judge_summary(record.judge_summary),
             "created_at": record.created_at,
         }
 
@@ -187,6 +194,18 @@ def _trace_events(task_id: str, result: ArticleResult, trace_mode: str) -> list[
             ),
             *events,
         ]
+    if result.judge_summary is not None:
+        events.append(
+            TraceEvent(
+                task_id=task_id,
+                step="judge",
+                provider=result.judge_summary.provider,
+                model=result.judge_summary.model,
+                latency_ms=result.judge_summary.latency_ms,
+                retry_count=result.judge_summary.retry_count,
+                error_summary=result.judge_summary.error_summary,
+            ),
+        )
     if result.rerank_summary is not None:
         events.insert(
             0,
@@ -249,4 +268,17 @@ def _agentic_loop_summary(summary) -> dict[str, object] | None:
         "needs_more_retrieval": summary.needs_more_retrieval,
         "stop_reason": summary.stop_reason,
         "route_decisions": summary.route_decisions,
+    }
+
+
+def _judge_summary(summary: JudgeSummary | None) -> dict[str, object] | None:
+    if summary is None:
+        return None
+    return {
+        "provider": summary.provider,
+        "model": summary.model,
+        "latency_ms": summary.latency_ms,
+        "retry_count": summary.retry_count,
+        "fallback_used": summary.fallback_used,
+        "error_summary": summary.error_summary,
     }
