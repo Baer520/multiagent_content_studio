@@ -6,11 +6,17 @@ cases:
     must_include_terms:
       - "stateful"
       - "workflows"
+    expected_coverage_points:
+      - "stateful"
+      - "workflows"
   - id: grounded_generation_citations
     question: "为什么 Grounded Generation 需要 citations？"
     expected_sources:
       - "langgraph_rag.md"
     must_include_terms:
+      - "Citations"
+      - "hallucination"
+    expected_coverage_points:
       - "Citations"
       - "hallucination"
   - id: milvus_metadata_storage
@@ -20,3 +26,26 @@ cases:
     must_include_terms:
       - "embeddings"
       - "metadata"
+    expected_coverage_points:
+      - "embeddings"
+      - "metadata"
+  - id: langgraph_conditional_edges
+    question: "LangGraph 如何表达条件路由？"
+    expected_sources:
+      - "langgraph_rag.md"
+    must_include_terms:
+      - "conditional"
+      - "edges"
+    expected_coverage_points:
+      - "conditional"
+      - "edges"
+  - id: retrieval_metadata_grounding
+    question: "检索 metadata 对可追溯生成有什么帮助？"
+    expected_sources:
+      - "langgraph_rag.md"
+    must_include_terms:
+      - "metadata"
+      - "retrieval"
+    expected_coverage_points:
+      - "metadata"
+      - "retrieval"

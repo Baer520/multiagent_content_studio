@@ -10,9 +10,10 @@ from studio.studio import ContentStudio
 class GoldenSetTests(unittest.TestCase):
     def test_loads_examples_golden_set(self):
         cases = load_golden_set(Path("examples/golden_set.yaml"))
-        self.assertGreaterEqual(len(cases), 3)
+        self.assertGreaterEqual(len(cases), 5)
         self.assertIn("question", cases[0])
         self.assertIn("expected_sources", cases[0])
+        self.assertIn("expected_coverage_points", cases[0])
 
     def test_golden_set_hits_expected_sources(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -35,18 +36,26 @@ class GoldenSetTests(unittest.TestCase):
       - "langgraph_rag.md"
     must_include_terms:
       - "stateful"
+    expected_coverage_points:
+      - "stateful"
   - id: citations
     question: "Why use citations?"
     expected_sources:
       - "langgraph_rag.md"
     must_include_terms:
       - "citations"
+    expected_coverage_points:
+      - "retrieved context"
   - id: milvus
     question: "What does Milvus store?"
     expected_sources:
       - "langgraph_rag.md"
     must_include_terms:
       - "metadata"
+    expected_chunk_ids:
+      - "langgraph_rag_0_0"
+    expected_coverage_points:
+      - "embeddings"
 """,
                 encoding="utf-8",
             )
@@ -55,6 +64,10 @@ class GoldenSetTests(unittest.TestCase):
             report = run_golden_set(studio, golden_path, "notes")
             self.assertTrue(report.passed, report.failures)
             self.assertEqual(report.total_cases, 3)
+            self.assertEqual(len(report.case_results), 3)
+            self.assertTrue(all(case.retrieval_hit for case in report.case_results))
+            self.assertTrue(all(case.citation_accuracy >= 100 for case in report.case_results))
+            self.assertTrue(all(case.coverage_score >= 50 for case in report.case_results))
 
 
 if __name__ == "__main__":

@@ -27,6 +27,10 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(report.indexed_documents, 1)
             self.assertGreater(report.chunk_count, 0)
             self.assertTrue(result.citation_passed)
+            self.assertIsNotNone(result.citation_report)
+            self.assertIsNotNone(result.context_grade)
+            self.assertIsNotNone(result.quality_report)
+            self.assertEqual(result.quality_report.next_action, "ready")
             self.assertIn("# LangGraph 工作流", result.article)
 
     def test_content_studio_uses_configured_vector_store_backend(self):

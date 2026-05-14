@@ -32,6 +32,41 @@ class QualityScores:
 
 
 @dataclass(frozen=True)
+class CitationIssue:
+    citation_id: str
+    chunk_id: str
+    issue_type: str
+    message: str
+    severity: str = "error"
+
+
+@dataclass(frozen=True)
+class CitationReport:
+    passed: bool
+    total_citations: int
+    valid_citations: int
+    issues: list[CitationIssue] = field(default_factory=list)
+    warnings: list[CitationIssue] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class ContextGrade:
+    relevance_score: int
+    coverage_score: int
+    source_coverage: int
+    missing_terms: list[str] = field(default_factory=list)
+    needs_more_context: bool = False
+
+
+@dataclass(frozen=True)
+class QualityReport:
+    scores: QualityScores
+    rewrite_required: bool
+    next_action: str
+    summary: str
+
+
+@dataclass(frozen=True)
 class PdfParseReport:
     source: str
     pages_total: int
@@ -75,6 +110,9 @@ class ArticleResult:
     model_calls: list["ModelCallSummary"] = field(default_factory=list)
     trace_events: list["TraceEvent"] = field(default_factory=list)
     fallback_reason: str | None = None
+    citation_report: CitationReport | None = None
+    context_grade: ContextGrade | None = None
+    quality_report: QualityReport | None = None
 
 
 @dataclass(frozen=True)
@@ -113,3 +151,6 @@ class RunRecord:
     citation_passed: bool
     fallback_reason: str | None
     created_at: str | None = None
+    citation_report: CitationReport | None = None
+    context_grade: ContextGrade | None = None
+    quality_report: QualityReport | None = None
