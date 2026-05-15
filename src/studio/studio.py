@@ -10,6 +10,7 @@ from studio.graph import run_agentic_graph, run_mvp_graph
 from studio.ingestion import load_documents_with_report, split_documents
 from studio.llms import ModelRouter
 from studio.agents.critic import CriticRouter
+from studio.mcp import ToolRegistry
 from studio.models.schemas import (
     ArticleResult,
     CollectionInfo,
@@ -18,6 +19,7 @@ from studio.models.schemas import (
     RunRecord,
     TraceEvent,
     JudgeSummary,
+    ToolCallSummary,
 )
 from studio.retrieval import BgeReranker, Retriever
 from studio.runs import LocalRunStore, export_run_markdown
@@ -25,10 +27,11 @@ from studio.vectorstores import build_vector_store
 
 
 class ContentStudio:
-    def __init__(self, config: StudioConfig | None = None):
+    def __init__(self, config: StudioConfig | None = None, tool_registry: ToolRegistry | None = None):
         self.config = config or StudioConfig.default()
         self.store = build_vector_store(self.config)
         self.run_store = LocalRunStore(self.config.runs_dir or (self.config.root_dir / "data" / "runs"))
+        self.tool_registry = tool_registry
 
     def ingest_documents(self, path: str | Path, collection_name: str) -> IngestReport:
         documents, pdf_reports, failed_documents = load_documents_with_report(path)
@@ -66,6 +69,7 @@ class ContentStudio:
                 router,
                 critic,
                 max_iterations=self.config.max_retrieval_iterations,
+                tool_registry=_build_tool_registry(self.config, self.tool_registry),
             )
         else:
             result = run_mvp_graph(topic, collection_name, retriever, router, critic)
@@ -90,6 +94,7 @@ class ContentStudio:
             rerank_summary=result.rerank_summary,
             agentic_loop_summary=result.agentic_loop_summary,
             judge_summary=result.judge_summary,
+            tool_calls=result.tool_calls,
         )
         self.run_store.save(
             RunRecord(
@@ -111,6 +116,7 @@ class ContentStudio:
                 rerank_summary=result.rerank_summary,
                 agentic_loop_summary=result.agentic_loop_summary,
                 judge_summary=result.judge_summary,
+                tool_calls=result.tool_calls,
             )
         )
         return result
@@ -135,6 +141,7 @@ class ContentStudio:
             "rerank": _rerank_summary(record.rerank_summary),
             "agentic_loop": _agentic_loop_summary(record.agentic_loop_summary),
             "judge": _judge_summary(record.judge_summary),
+            "tools": _tools_summary(record.tool_calls),
             "created_at": record.created_at,
         }
 
@@ -206,6 +213,22 @@ def _trace_events(task_id: str, result: ArticleResult, trace_mode: str) -> list[
                 error_summary=result.judge_summary.error_summary,
             ),
         )
+    for tool_call in result.tool_calls:
+        events.append(
+            TraceEvent(
+                task_id=task_id,
+                step=f"tool:{tool_call.tool_name}",
+                provider="mcp",
+                latency_ms=tool_call.latency_ms,
+                chunk_refs=[
+                    {
+                        "chunk_id": str(tool_call.chunk_id or ""),
+                        "source": str(tool_call.source or ""),
+                    }
+                ],
+                error_summary=tool_call.error_summary,
+            )
+        )
     if result.rerank_summary is not None:
         events.insert(
             0,
@@ -242,6 +265,14 @@ def _build_reranker(config: StudioConfig):
     if config.reranker_provider.lower() == "bge":
         return BgeReranker(config.reranker_model_name)
     return None
+
+
+def _build_tool_registry(config: StudioConfig, registry: ToolRegistry | None) -> ToolRegistry | None:
+    if config.graph_mode.lower() != "agentic":
+        return None
+    if config.mcp_tools_mode.lower() != "metadata_only":
+        return None
+    return registry or ToolRegistry.default()
 
 
 def _rerank_summary(summary: RerankSummary | None) -> dict[str, object] | None:
@@ -281,4 +312,12 @@ def _judge_summary(summary: JudgeSummary | None) -> dict[str, object] | None:
         "retry_count": summary.retry_count,
         "fallback_used": summary.fallback_used,
         "error_summary": summary.error_summary,
+    }
+
+
+def _tools_summary(tool_calls: list[ToolCallSummary]) -> dict[str, object]:
+    return {
+        "tool_call_count": len(tool_calls),
+        "failed_count": sum(1 for call in tool_calls if call.status != "succeeded"),
+        "tool_names": sorted({call.tool_name for call in tool_calls}),
     }

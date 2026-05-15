@@ -39,6 +39,7 @@ class ConfigEnvTests(unittest.TestCase):
                         "CHUNKING_STRATEGY=semantic",
                         "GRAPH_MODE=agentic",
                         "MAX_RETRIEVAL_ITERATIONS=3",
+                        "MCP_TOOLS_MODE=metadata_only",
                         "CRITIC_PROVIDER=deepseek",
                         "CRITIC_MODEL_NAME=deepseek-chat",
                         "CRITIC_MAX_RETRIES=3",
@@ -78,6 +79,7 @@ class ConfigEnvTests(unittest.TestCase):
             self.assertEqual(config.chunking_strategy, "semantic")
             self.assertEqual(config.graph_mode, "agentic")
             self.assertEqual(config.max_retrieval_iterations, 3)
+            self.assertEqual(config.mcp_tools_mode, "metadata_only")
             self.assertEqual(config.critic_provider, "deepseek")
             self.assertEqual(config.critic_model_name, "deepseek-chat")
             self.assertEqual(config.critic_max_retries, 3)
@@ -120,6 +122,24 @@ class ConfigEnvTests(unittest.TestCase):
 
             self.assertEqual(config.qwen_model_name, "qwen-from-env")
             self.assertEqual(config.doubao_model_name, "doubao-from-env")
+
+    def test_mcp_tools_mode_defaults_to_off_and_env_overrides_dotenv(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".env").write_text("MCP_TOOLS_MODE=off\n", encoding="utf-8")
+            with patch.dict(os.environ, {"MCP_TOOLS_MODE": "metadata_only"}, clear=True):
+                with patch("pathlib.Path.cwd", return_value=root):
+                    config = StudioConfig.default()
+
+            self.assertEqual(config.mcp_tools_mode, "metadata_only")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with patch.dict(os.environ, {}, clear=True):
+                with patch("pathlib.Path.cwd", return_value=root):
+                    config = StudioConfig.default()
+
+            self.assertEqual(config.mcp_tools_mode, "off")
 
     def test_external_service_settings_are_unset_without_env(self):
         with tempfile.TemporaryDirectory() as tmp:

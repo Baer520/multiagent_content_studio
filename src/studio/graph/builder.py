@@ -6,6 +6,7 @@ from typing import Any
 from studio.agents import GroundedWriter, build_citation_report, verify_citations
 from studio.agents.critic import CriticRouter
 from studio.llms import ModelRouter
+from studio.mcp import ToolRegistry
 from studio.models.schemas import AgenticLoopSummary, ArticleResult, RetrievedChunk
 from studio.retrieval import Retriever, grade_context, grade_retrieved_context
 from studio.retrieval.query_planner import plan_queries
@@ -61,6 +62,7 @@ def run_agentic_graph(
     model_router: ModelRouter | None = None,
     critic_router: CriticRouter | None = None,
     max_iterations: int = 2,
+    tool_registry: ToolRegistry | None = None,
 ) -> ArticleResult:
     with warnings.catch_warnings():
         warnings.filterwarnings(
@@ -77,7 +79,7 @@ def run_agentic_graph(
     workflow.add_node("grade_context", _grade_context_node)
     workflow.add_node("write", lambda state: _write_node(state, router))
     critic = critic_router or CriticRouter()
-    workflow.add_node("verify_and_score", lambda state: _verify_and_score_node(state, critic))
+    workflow.add_node("verify_and_score", lambda state: _verify_and_score_node(state, critic, tool_registry))
     workflow.set_entry_point("plan_queries")
     workflow.add_edge("plan_queries", "retrieve")
     workflow.add_edge("retrieve", "grade_context")
@@ -104,6 +106,7 @@ def run_agentic_graph(
             "route_decisions": [],
             "stop_reason": None,
             "needs_more_retrieval": False,
+            "tool_calls": [],
         }
     )
     return final_state["result"]
@@ -183,7 +186,11 @@ def _write_node(state: dict[str, Any], router: ModelRouter) -> dict[str, Any]:
     }
 
 
-def _verify_and_score_node(state: dict[str, Any], critic: CriticRouter) -> dict[str, Any]:
+def _verify_and_score_node(
+    state: dict[str, Any],
+    critic: CriticRouter,
+    tool_registry: ToolRegistry | None,
+) -> dict[str, Any]:
     retrieved_chunks = list(state.get("retrieved_chunks", []))
     citations = list(state.get("citations", []))
     article = str(state.get("article", ""))
@@ -197,6 +204,7 @@ def _verify_and_score_node(state: dict[str, Any], critic: CriticRouter) -> dict[
         citation_report,
         context_grade,
     )
+    tool_calls = _resolve_source_metadata(citations, retrieved_chunks, tool_registry)
     model_call = state.get("model_call")
     summary = AgenticLoopSummary(
         iterations=int(state.get("iteration_count", 0)),
@@ -204,7 +212,10 @@ def _verify_and_score_node(state: dict[str, Any], critic: CriticRouter) -> dict[
         retrieved_count=len(retrieved_chunks),
         needs_more_retrieval=bool(state.get("needs_more_retrieval", False)),
         stop_reason=str(state.get("stop_reason") or "completed"),
-        route_decisions=list(state.get("route_decisions", [])),
+        route_decisions=[
+            *state.get("route_decisions", []),
+            *([f"tool:resolve_source_metadata:{len(tool_calls)}"] if tool_calls else []),
+        ],
     )
     result = ArticleResult(
         article=article,
@@ -219,6 +230,7 @@ def _verify_and_score_node(state: dict[str, Any], critic: CriticRouter) -> dict[
         rerank_summary=state.get("rerank_summary"),
         agentic_loop_summary=summary,
         judge_summary=judge_summary,
+        tool_calls=tool_calls,
     )
     return {**state, "result": result}
 
@@ -234,3 +246,18 @@ def _dedupe_chunks(chunks: list[RetrievedChunk]) -> list[RetrievedChunk]:
         if chunk.score > by_id[chunk.chunk_id].score:
             by_id[chunk.chunk_id] = chunk
     return [by_id[chunk_id] for chunk_id in order]
+
+
+def _resolve_source_metadata(
+    citations: list,
+    chunks: list[RetrievedChunk],
+    tool_registry: ToolRegistry | None,
+):
+    if tool_registry is None:
+        return []
+    chunk_by_id = {chunk.chunk_id: chunk for chunk in chunks}
+    tool = tool_registry.get("resolve_source_metadata")
+    return [
+        tool.resolve(citation, chunk_by_id.get(citation.chunk_id))
+        for citation in citations
+    ]
