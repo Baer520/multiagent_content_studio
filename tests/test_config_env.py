@@ -23,6 +23,10 @@ class ConfigEnvTests(unittest.TestCase):
                         "DEEPSEEK_API_KEY=deepseek-secret",
                         "QWEN_BASE_URL=https://dashscope.example/compatible-mode/v1",
                         "QWEN_API_KEY=qwen-secret",
+                        "QWEN_MODEL_NAME=qwen-plus",
+                        "DOUBAO_BASE_URL=https://doubao.example/v1",
+                        "DOUBAO_API_KEY=doubao-secret",
+                        "DOUBAO_MODEL_NAME=doubao-lite",
                         "MODEL_PROVIDER=deepseek",
                         "DEEPSEEK_MODEL_NAME=deepseek-chat",
                         "MODEL_MAX_RETRIES=2",
@@ -58,6 +62,10 @@ class ConfigEnvTests(unittest.TestCase):
                 "https://dashscope.example/compatible-mode/v1",
             )
             self.assertEqual(config.model_providers["qwen"].api_key, "qwen-secret")
+            self.assertEqual(config.qwen_model_name, "qwen-plus")
+            self.assertEqual(config.model_providers["doubao"].base_url, "https://doubao.example/v1")
+            self.assertEqual(config.model_providers["doubao"].api_key, "doubao-secret")
+            self.assertEqual(config.doubao_model_name, "doubao-lite")
             self.assertEqual(config.model_provider, "deepseek")
             self.assertEqual(config.deepseek_model_name, "deepseek-chat")
             self.assertEqual(config.model_max_retries, 2)
@@ -91,6 +99,27 @@ class ConfigEnvTests(unittest.TestCase):
 
             self.assertEqual(config.milvus_uri, "http://from-env:19530")
             self.assertEqual(config.embedding_dimension, 1024)
+
+    def test_environment_variables_override_writer_model_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".env").write_text(
+                "QWEN_MODEL_NAME=qwen-from-dotenv\nDOUBAO_MODEL_NAME=doubao-from-dotenv\n",
+                encoding="utf-8",
+            )
+            with patch.dict(
+                os.environ,
+                {
+                    "QWEN_MODEL_NAME": "qwen-from-env",
+                    "DOUBAO_MODEL_NAME": "doubao-from-env",
+                },
+                clear=True,
+            ):
+                with patch("pathlib.Path.cwd", return_value=root):
+                    config = StudioConfig.default()
+
+            self.assertEqual(config.qwen_model_name, "qwen-from-env")
+            self.assertEqual(config.doubao_model_name, "doubao-from-env")
 
     def test_external_service_settings_are_unset_without_env(self):
         with tempfile.TemporaryDirectory() as tmp:

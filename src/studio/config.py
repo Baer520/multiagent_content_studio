@@ -26,6 +26,8 @@ class StudioConfig:
     smoke_collection_name: str = "phase2_bge_smoke"
     model_provider: str = "local"
     deepseek_model_name: str | None = None
+    qwen_model_name: str | None = None
+    doubao_model_name: str | None = None
     model_max_retries: int = 2
     runs_dir: Path | None = None
     trace_mode: str = "off"
@@ -59,6 +61,8 @@ class StudioConfig:
             ),
             model_provider=_get_config(values, "MODEL_PROVIDER", "local"),
             deepseek_model_name=_get_optional_config(values, "DEEPSEEK_MODEL_NAME"),
+            qwen_model_name=_get_config(values, "QWEN_MODEL_NAME", "qwen-plus"),
+            doubao_model_name=_get_config(values, "DOUBAO_MODEL_NAME", "doubao-lite"),
             model_max_retries=int(_get_config(values, "MODEL_MAX_RETRIES", "2")),
             runs_dir=root / _get_config(values, "RUNS_DIR", "data/runs"),
             trace_mode=_get_config(values, "TRACE_MODE", "off"),

@@ -46,17 +46,17 @@ class LocalDraftProvider(Runnable[dict[str, Any], tuple[str, list[Citation]]]):
         return "\n".join(lines), citations
 
 
-class DeepSeekDraftProvider(Runnable[dict[str, Any], tuple[str, list[Citation]]]):
-    provider_name = "deepseek"
-
+class OpenAICompatibleDraftProvider(Runnable[dict[str, Any], tuple[str, list[Citation]]]):
     def __init__(
         self,
+        provider_name: str,
         model_name: str,
         base_url: str | None = None,
         api_key: str | None = None,
         max_retries: int = 2,
         chat_model: Any | None = None,
     ):
+        self.provider_name = provider_name
         self.model_name = model_name
         self.max_retries = max_retries
         self.local_provider = LocalDraftProvider()
@@ -108,6 +108,25 @@ class DeepSeekDraftProvider(Runnable[dict[str, Any], tuple[str, list[Citation]]]
             error_summary=f"parse_or_call_error: {last_error}",
         )
         return article, citations
+
+
+class DeepSeekDraftProvider(OpenAICompatibleDraftProvider):
+    def __init__(
+        self,
+        model_name: str,
+        base_url: str | None = None,
+        api_key: str | None = None,
+        max_retries: int = 2,
+        chat_model: Any | None = None,
+    ):
+        super().__init__(
+            provider_name="deepseek",
+            model_name=model_name,
+            base_url=base_url,
+            api_key=api_key,
+            max_retries=max_retries,
+            chat_model=chat_model,
+        )
 
 
 def _first_sentence(text: str) -> str:

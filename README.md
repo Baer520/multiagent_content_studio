@@ -2,7 +2,7 @@
 
 基于 `PRD.md` 初始化的 LangChain / LangGraph / RAG 内容创作实战项目。
 
-当前代码已完成 **Phase 1 MVP 链路**，并推进到 **Phase 2A/2B/2C/3A/3B/3C/3D/4A/4B**：本地 JSON fallback 与真实 Milvus + BGE embedding 可以通过 `.env` 切换，生成侧默认保持 deterministic，可通过配置 opt-in 接入 DeepSeek，并支持本地任务持久化、`status` / `export`、metadata-only trace、PDF 解析质量报告、rules-only 质量评估闭环、opt-in BGE reranker、opt-in semantic chunking A/B 评估、RAG evaluation report、opt-in LangGraph 条件检索循环和 optional LLM Judge critic。
+当前代码已完成 **Phase 1 MVP 链路**，并推进到 **Phase 2A/2B/2C/3A/3B/3C/3D/4A/4B/4C**：本地 JSON fallback 与真实 Milvus + BGE embedding 可以通过 `.env` 切换，生成侧默认保持 deterministic，可通过配置 opt-in 接入 DeepSeek/Qwen/豆包 writer，并支持本地任务持久化、`status` / `export`、metadata-only trace、PDF 解析质量报告、rules-only 质量评估闭环、opt-in BGE reranker、opt-in semantic chunking A/B 评估、RAG evaluation report、opt-in LangGraph 条件检索循环和 optional LLM Judge critic。
 
 ## 当前能力
 
@@ -25,6 +25,7 @@
 17. 使用 `evaluate` 和 `evaluate-chunking` 输出标准 JSON 评估报告，聚合 golden set、质量评分、rerank 状态和 chunking A/B 结果。
 18. 设置 `GRAPH_MODE=agentic` 后，`create` 会使用 LangGraph `StateGraph` 执行 rules-only 条件检索循环，支持补充查询、最大迭代停止和 agentic loop summary。
 19. 设置 `CRITIC_PROVIDER=deepseek` 后，质量评估会 opt-in 调用 DeepSeek Judge；默认 `CRITIC_PROVIDER=rules` 仍保持 deterministic rules-only 路径。
+20. 设置 `MODEL_PROVIDER=qwen|doubao` 后，writer 会通过 OpenAI-compatible endpoint 调用对应真实模型，失败时降级 deterministic writer。
 
 ## 快速开始
 
@@ -55,8 +56,10 @@ DEEPSEEK_API_KEY=
 DEEPSEEK_MODEL_NAME=deepseek-chat
 QWEN_BASE_URL=
 QWEN_API_KEY=
+QWEN_MODEL_NAME=qwen-plus
 DOUBAO_BASE_URL=
 DOUBAO_API_KEY=
+DOUBAO_MODEL_NAME=doubao-lite
 
 MODEL_PROVIDER=local
 MODEL_MAX_RETRIES=2
@@ -104,6 +107,8 @@ $env:PYTHONPATH='src'
 
 `MODEL_PROVIDER=local` 会继续使用 deterministic writer；`MODEL_PROVIDER=deepseek` 会通过 LangChain `ChatOpenAI` 接入 `DEEPSEEK_BASE_URL` / `DEEPSEEK_API_KEY` / `DEEPSEEK_MODEL_NAME`。DeepSeek 结构化输出解析失败会按 `MODEL_MAX_RETRIES` 重试，仍失败则降级到 deterministic writer，并在任务结果中记录 fallback reason。
 
+`MODEL_PROVIDER=qwen` 和 `MODEL_PROVIDER=doubao` 使用同一 OpenAI-compatible writer provider 边界，分别读取 `QWEN_BASE_URL` / `QWEN_API_KEY` / `QWEN_MODEL_NAME` 和 `DOUBAO_BASE_URL` / `DOUBAO_API_KEY` / `DOUBAO_MODEL_NAME`。真实模型必须显式 opt-in；生成结果仍要求结构化 `article + citations`，citation 的 `evidence_text` 必须来自 retrieved chunk 原文，失败时按 `MODEL_MAX_RETRIES` 重试并降级 deterministic writer。
+
 `create` 会返回 `task_id` 和 `status`，并把结果保存到 `RUNS_DIR`。`status` 返回任务状态、collection、provider/model 和 fallback 信息；`export` 支持 Markdown 与 JSON。JSON export 会保留引用、检索片段 metadata、模型调用摘要和 trace metadata，但不会导出 API key 或 retrieved chunk 原文。
 
 PDF 会在 `ingest` 返回 JSON 中增加 `pdf_reports`。每个报告包含 `source`、`pages_total`、`pages_loaded`、`pages_failed`、`empty_pages`、`status` 和 `error_summary`。空白页不会进入索引；损坏 PDF 会记录到 `failed_documents` 和 `pdf_reports`，同目录下其他 Markdown/TXT/PDF 文件会继续处理。PDF chunks 会保留 `source`、`title`、`file_type=".pdf"`、`page`，并推断 `section`：优先使用页面首个短非空行，其次文件标题，最后 `page_<page>`。
@@ -135,7 +140,7 @@ Phase 4B 的 LLM Judge Critic 默认关闭。`CRITIC_PROVIDER=rules` 会继续�
 - `src/studio/vectorstores`：向量库 adapter 边界，包括本地 JSON fallback、Milvus adapter 和配置化 store factory。
 - `src/studio/retrieval`：query planning、retriever、grader 和 reranker 边界。
 - `src/studio/agents`：writer、citation verifier、rules critic 和 optional Judge provider 等 Agent 边界。
-- `src/studio/llms`：模型路由器和 deterministic fallback provider。
+- `src/studio/llms`：模型路由器、deterministic fallback provider 和 OpenAI-compatible writer provider。
 - `src/studio/runs.py`：本地 JSON run store 与 Markdown export。
 - `src/studio/graph`：MVP 串行编排流程、Phase 4A LangGraph 条件检索循环和统一 critic 边界接入。
 - `src/studio/evaluation`：golden set、retrieval parity、chunking A/B 与 RAG evaluation report 工具。
@@ -222,10 +227,16 @@ Phase 4B 的 LLM Judge Critic 默认关闭。`CRITIC_PROVIDER=rules` 会继续�
 - MVP graph 和 agentic graph 都通过统一 critic boundary 返回 `quality_report` 和 `judge_summary`。
 - `create`、`status`、JSON export 和 metadata-only trace 都包含 judge metadata，但不导出 API key、完整 prompt、retrieved chunk 原文或 raw judge output。
 
+## Phase 4C 当前验收口径
+
+- `.env` 支持 `MODEL_PROVIDER=local|deepseek|qwen|doubao`、`QWEN_MODEL_NAME` 和 `DOUBAO_MODEL_NAME`，默认仍为 `local`。
+- Qwen / 豆包 writer 都通过 LangChain `ChatOpenAI` 的 OpenAI-compatible endpoint 接入，base URL、API key 和 model name 只从 `.env` / 环境变量读取。
+- 结构化输出解析失败或 citation evidence 不匹配时按 `MODEL_MAX_RETRIES` 重试，仍失败则降级 deterministic writer，并记录 fallback summary。
+- `create`、`status`、JSON export 和 metadata-only trace 继续只保留 provider/model/latency/retry/fallback metadata，不导出 API key、完整 prompt 或 retrieved chunk 原文。
+
 ## 下一步实现方向
 
-1. 扩展 Qwen / 豆包 Provider，所有 base URL 和 API key 继续从 `.env` 读取。
-2. 在 LangGraph 路径中接入 MCP 工具调用 metadata，并保持工具结果作为不可信数据。
-3. 将 metadata-only trace 发送到真实 LangSmith，并保持不记录 chunk 原文和密钥。
-4. 为 Milvus 后端补充更完整的 collection 管理能力，包括显式 drop/reset、索引参数和错误报告。
-5. 增加更细粒度的节点级模型路由和成本预算策略。
+1. 在 LangGraph 路径中接入 MCP 工具调用 metadata，并保持工具结果作为不可信数据。
+2. 将 metadata-only trace 发送到真实 LangSmith，并保持不记录 chunk 原文和密钥。
+3. 为 Milvus 后端补充更完整的 collection 管理能力，包括显式 drop/reset、索引参数和错误报告。
+4. 增加更细粒度的节点级模型路由和成本预算策略。
