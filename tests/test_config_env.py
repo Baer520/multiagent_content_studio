@@ -47,6 +47,8 @@ class ConfigEnvTests(unittest.TestCase):
                         "CRITIC_PROVIDER=deepseek",
                         "CRITIC_MODEL_NAME=deepseek-chat",
                         "CRITIC_MAX_RETRIES=3",
+                        "MODEL_ROUTING_MODE=node",
+                        "MODEL_ROUTING_CONFIG=config/models.yaml",
                     ]
                 ),
                 encoding="utf-8",
@@ -91,6 +93,8 @@ class ConfigEnvTests(unittest.TestCase):
             self.assertEqual(config.critic_provider, "deepseek")
             self.assertEqual(config.critic_model_name, "deepseek-chat")
             self.assertEqual(config.critic_max_retries, 3)
+            self.assertEqual(config.model_routing_mode, "node")
+            self.assertEqual(config.model_routing_config, root / "config" / "models.yaml")
 
     def test_environment_variables_override_dotenv_values(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -130,6 +134,27 @@ class ConfigEnvTests(unittest.TestCase):
 
             self.assertEqual(config.qwen_model_name, "qwen-from-env")
             self.assertEqual(config.doubao_model_name, "doubao-from-env")
+
+    def test_environment_variables_override_model_routing_settings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".env").write_text(
+                "MODEL_ROUTING_MODE=global\nMODEL_ROUTING_CONFIG=config/from-dotenv.yaml\n",
+                encoding="utf-8",
+            )
+            with patch.dict(
+                os.environ,
+                {
+                    "MODEL_ROUTING_MODE": "node",
+                    "MODEL_ROUTING_CONFIG": "config/from-env.yaml",
+                },
+                clear=True,
+            ):
+                with patch("pathlib.Path.cwd", return_value=root):
+                    config = StudioConfig.default()
+
+            self.assertEqual(config.model_routing_mode, "node")
+            self.assertEqual(config.model_routing_config, root / "config" / "from-env.yaml")
 
     def test_mcp_tools_mode_defaults_to_off_and_env_overrides_dotenv(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -45,6 +45,8 @@ class StudioConfig:
     reranker_model_name: str = "BAAI/bge-reranker-base"
     reranker_top_n: int | None = None
     reranker_candidate_multiplier: int = 3
+    model_routing_mode: str = "global"
+    model_routing_config: Path | None = None
     model_providers: dict[str, ModelProviderConfig] | None = None
 
     @classmethod
@@ -93,6 +95,8 @@ class StudioConfig:
             ),
             reranker_top_n=_get_optional_int_config(values, "RERANKER_TOP_N"),
             reranker_candidate_multiplier=int(_get_config(values, "RERANKER_CANDIDATE_MULTIPLIER", "3")),
+            model_routing_mode=_get_config(values, "MODEL_ROUTING_MODE", "global"),
+            model_routing_config=root / _get_config(values, "MODEL_ROUTING_CONFIG", "config/models.yaml"),
             model_providers={
                 "deepseek": ModelProviderConfig(
                     base_url=_get_optional_config(values, "DEEPSEEK_BASE_URL"),

@@ -19,7 +19,10 @@ from studio.models import (
     TraceEvent,
     TraceDeliverySummary,
     AgenticLoopSummary,
+    BudgetSummary,
     ToolCallSummary,
+    NodeRouteSummary,
+    RoutingSummary,
 )
 
 
@@ -100,6 +103,8 @@ def _sanitize_run(record: RunRecord) -> RunRecord:
         judge_summary=record.judge_summary,
         tool_calls=record.tool_calls,
         trace_delivery_summary=record.trace_delivery_summary,
+        routing_summary=record.routing_summary,
+        budget_summary=record.budget_summary,
     )
 
 
@@ -125,6 +130,8 @@ def _run_from_dict(data: dict[str, object]) -> RunRecord:
         judge_summary=_judge_summary_from_dict(data.get("judge_summary")),
         tool_calls=[ToolCallSummary(**item) for item in data.get("tool_calls", [])],
         trace_delivery_summary=_trace_delivery_summary_from_dict(data.get("trace_delivery_summary")),
+        routing_summary=_routing_summary_from_dict(data.get("routing_summary")),
+        budget_summary=_budget_summary_from_dict(data.get("budget_summary")),
     )
 
 
@@ -212,4 +219,25 @@ def _trace_delivery_summary_from_dict(data: object) -> TraceDeliverySummary | No
         submitted_count=int(data.get("submitted_count", 0)),
         project=data.get("project"),
         error_summary=data.get("error_summary"),
+    )
+
+
+def _routing_summary_from_dict(data: object) -> RoutingSummary | None:
+    if not isinstance(data, dict):
+        return None
+    return RoutingSummary(
+        mode=str(data["mode"]),
+        routes=[NodeRouteSummary(**item) for item in data.get("routes", [])],
+    )
+
+
+def _budget_summary_from_dict(data: object) -> BudgetSummary | None:
+    if not isinstance(data, dict):
+        return None
+    return BudgetSummary(
+        max_budget_usd=float(data["max_budget_usd"]),
+        estimated_cost_usd=float(data.get("estimated_cost_usd", 0.0)),
+        within_budget=bool(data.get("within_budget", True)),
+        provider_count=int(data.get("provider_count", 0)),
+        fallback_count=int(data.get("fallback_count", 0)),
     )

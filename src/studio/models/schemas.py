@@ -120,6 +120,30 @@ class TraceDeliverySummary:
 
 
 @dataclass(frozen=True)
+class NodeRouteSummary:
+    node: str
+    provider: str
+    model: str | None
+    fallback_used: bool = False
+    error_summary: str | None = None
+
+
+@dataclass(frozen=True)
+class RoutingSummary:
+    mode: str
+    routes: list[NodeRouteSummary] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class BudgetSummary:
+    max_budget_usd: float
+    estimated_cost_usd: float = 0.0
+    within_budget: bool = True
+    provider_count: int = 0
+    fallback_count: int = 0
+
+
+@dataclass(frozen=True)
 class PdfParseReport:
     source: str
     pages_total: int
@@ -183,6 +207,8 @@ class ArticleResult:
     judge_summary: JudgeSummary | None = None
     tool_calls: list[ToolCallSummary] = field(default_factory=list)
     trace_delivery_summary: TraceDeliverySummary | None = None
+    routing_summary: RoutingSummary | None = None
+    budget_summary: BudgetSummary | None = None
 
 
 @dataclass(frozen=True)
@@ -229,3 +255,5 @@ class RunRecord:
     judge_summary: JudgeSummary | None = None
     tool_calls: list[ToolCallSummary] = field(default_factory=list)
     trace_delivery_summary: TraceDeliverySummary | None = None
+    routing_summary: RoutingSummary | None = None
+    budget_summary: BudgetSummary | None = None
