@@ -32,6 +32,10 @@ class ConfigEnvTests(unittest.TestCase):
                         "MODEL_MAX_RETRIES=2",
                         "RUNS_DIR=data/runs",
                         "TRACE_MODE=metadata_only",
+                        "LANGSMITH_TRACING=true",
+                        "LANGSMITH_API_KEY=langsmith-secret",
+                        "LANGSMITH_PROJECT=phase4e-project",
+                        "LANGSMITH_ENDPOINT=https://smith.example/api",
                         "RERANKER_PROVIDER=bge",
                         "RERANKER_MODEL_NAME=BAAI/bge-reranker-base",
                         "RERANKER_TOP_N=4",
@@ -72,6 +76,10 @@ class ConfigEnvTests(unittest.TestCase):
             self.assertEqual(config.model_max_retries, 2)
             self.assertEqual(config.runs_dir, root / "data" / "runs")
             self.assertEqual(config.trace_mode, "metadata_only")
+            self.assertTrue(config.langsmith_tracing)
+            self.assertEqual(config.langsmith_api_key, "langsmith-secret")
+            self.assertEqual(config.langsmith_project, "phase4e-project")
+            self.assertEqual(config.langsmith_endpoint, "https://smith.example/api")
             self.assertEqual(config.reranker_provider, "bge")
             self.assertEqual(config.reranker_model_name, "BAAI/bge-reranker-base")
             self.assertEqual(config.reranker_top_n, 4)
@@ -141,6 +149,38 @@ class ConfigEnvTests(unittest.TestCase):
 
             self.assertEqual(config.mcp_tools_mode, "off")
 
+    def test_langsmith_environment_variables_override_dotenv_values(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".env").write_text(
+                "\n".join(
+                    [
+                        "LANGSMITH_TRACING=false",
+                        "LANGSMITH_API_KEY=from-dotenv",
+                        "LANGSMITH_PROJECT=dotenv-project",
+                        "LANGSMITH_ENDPOINT=https://dotenv.example/api",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            with patch.dict(
+                os.environ,
+                {
+                    "LANGSMITH_TRACING": "true",
+                    "LANGSMITH_API_KEY": "from-env",
+                    "LANGSMITH_PROJECT": "env-project",
+                    "LANGSMITH_ENDPOINT": "https://env.example/api",
+                },
+                clear=True,
+            ):
+                with patch("pathlib.Path.cwd", return_value=root):
+                    config = StudioConfig.default()
+
+            self.assertTrue(config.langsmith_tracing)
+            self.assertEqual(config.langsmith_api_key, "from-env")
+            self.assertEqual(config.langsmith_project, "env-project")
+            self.assertEqual(config.langsmith_endpoint, "https://env.example/api")
+
     def test_external_service_settings_are_unset_without_env(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -156,7 +196,7 @@ class ConfigEnvTests(unittest.TestCase):
         env_example = Path(".env.example").read_text(encoding="utf-8")
 
         for line in env_example.splitlines():
-            if line.startswith(("DEEPSEEK_API_KEY=", "QWEN_API_KEY=", "DOUBAO_API_KEY=")):
+            if line.startswith(("DEEPSEEK_API_KEY=", "QWEN_API_KEY=", "DOUBAO_API_KEY=", "LANGSMITH_API_KEY=")):
                 self.assertEqual(line.split("=", 1)[1], "")
 
 

@@ -31,6 +31,10 @@ class StudioConfig:
     model_max_retries: int = 2
     runs_dir: Path | None = None
     trace_mode: str = "off"
+    langsmith_tracing: bool = False
+    langsmith_api_key: str | None = None
+    langsmith_project: str = "multiagent-content-studio"
+    langsmith_endpoint: str | None = None
     graph_mode: str = "mvp"
     max_retrieval_iterations: int = 2
     mcp_tools_mode: str = "off"
@@ -67,6 +71,10 @@ class StudioConfig:
             model_max_retries=int(_get_config(values, "MODEL_MAX_RETRIES", "2")),
             runs_dir=root / _get_config(values, "RUNS_DIR", "data/runs"),
             trace_mode=_get_config(values, "TRACE_MODE", "off"),
+            langsmith_tracing=_get_bool_config(values, "LANGSMITH_TRACING", False),
+            langsmith_api_key=_get_optional_config(values, "LANGSMITH_API_KEY"),
+            langsmith_project=_get_config(values, "LANGSMITH_PROJECT", "multiagent-content-studio"),
+            langsmith_endpoint=_get_optional_config(values, "LANGSMITH_ENDPOINT"),
             graph_mode=_get_config(values, "GRAPH_MODE", "mvp"),
             max_retrieval_iterations=int(_get_config(values, "MAX_RETRIEVAL_ITERATIONS", "2")),
             mcp_tools_mode=_get_config(values, "MCP_TOOLS_MODE", "off"),
@@ -128,3 +136,10 @@ def _get_optional_config(values: os._Environ[str] | dict[str, str], key: str) ->
 def _get_optional_int_config(values: os._Environ[str] | dict[str, str], key: str) -> int | None:
     value = _get_optional_config(values, key)
     return int(value) if value is not None else None
+
+
+def _get_bool_config(values: os._Environ[str] | dict[str, str], key: str, default: bool) -> bool:
+    value = values.get(key)
+    if value in (None, ""):
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
