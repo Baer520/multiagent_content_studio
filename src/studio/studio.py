@@ -13,6 +13,7 @@ from studio.agents.critic import CriticRouter
 from studio.mcp import ToolRegistry
 from studio.models.schemas import (
     ArticleResult,
+    BudgetSummary,
     CollectionInfo,
     CollectionOperationReport,
     IngestReport,
@@ -20,12 +21,15 @@ from studio.models.schemas import (
     RunRecord,
     TraceEvent,
     JudgeSummary,
+    NodeRouteSummary,
+    RoutingSummary,
     ToolCallSummary,
     TraceDeliverySummary,
 )
 from studio.retrieval import BgeReranker, Retriever
 from studio.runs import LocalRunStore, export_run_markdown
 from studio.tracing import LangSmithTraceSink
+from studio.routing import load_model_routing_policy
 from studio.vectorstores import build_vector_store
 
 
@@ -93,6 +97,7 @@ class ContentStudio:
             config=self.config,
             trace_sink=self.trace_sink,
         )
+        routing_summary, budget_summary = _routing_and_budget_summaries(self.config, result)
         result = ArticleResult(
             article=result.article,
             citations=result.citations,
@@ -111,6 +116,8 @@ class ContentStudio:
             judge_summary=result.judge_summary,
             tool_calls=result.tool_calls,
             trace_delivery_summary=trace_delivery_summary,
+            routing_summary=routing_summary,
+            budget_summary=budget_summary,
         )
         self.run_store.save(
             RunRecord(
@@ -134,6 +141,8 @@ class ContentStudio:
                 judge_summary=result.judge_summary,
                 tool_calls=result.tool_calls,
                 trace_delivery_summary=trace_delivery_summary,
+                routing_summary=routing_summary,
+                budget_summary=budget_summary,
             )
         )
         return result
@@ -174,6 +183,8 @@ class ContentStudio:
             "judge": _judge_summary(record.judge_summary),
             "tools": _tools_summary(record.tool_calls),
             "trace_delivery": _trace_delivery_summary(record.trace_delivery_summary),
+            "routing": _routing_summary(record.routing_summary),
+            "budget": _budget_summary(record.budget_summary),
             "created_at": record.created_at,
         }
 
@@ -319,6 +330,53 @@ def _deliver_trace_events(
     return sink.deliver(task_id, events)
 
 
+def _routing_and_budget_summaries(config: StudioConfig, result: ArticleResult) -> tuple[RoutingSummary, BudgetSummary]:
+    max_budget = 0.0
+    routes: list[NodeRouteSummary] = []
+    if config.model_routing_mode.lower() == "node":
+        policy = load_model_routing_policy(config.model_routing_config or "config/models.yaml")
+        max_budget = policy.max_budget_usd
+        for node_name in ("query_planner", "context_grader"):
+            node = policy.node(node_name)
+            if node is not None:
+                routes.append(
+                    NodeRouteSummary(
+                        node=node_name,
+                        provider=node.provider,
+                        model=node.primary_model,
+                    )
+                )
+    model_call = result.model_calls[0] if result.model_calls else None
+    if model_call is not None:
+        routes.append(
+            NodeRouteSummary(
+                node="grounded_writer",
+                provider=model_call.provider,
+                model=model_call.model,
+                fallback_used=model_call.fallback_used,
+                error_summary=model_call.error_summary,
+            )
+        )
+    if result.judge_summary is not None:
+        routes.append(
+            NodeRouteSummary(
+                node="critic",
+                provider=result.judge_summary.provider,
+                model=result.judge_summary.model,
+                fallback_used=result.judge_summary.fallback_used,
+                error_summary=result.judge_summary.error_summary,
+            )
+        )
+    fallback_count = sum(1 for route in routes if route.fallback_used)
+    return RoutingSummary(mode=config.model_routing_mode, routes=routes), BudgetSummary(
+        max_budget_usd=max_budget,
+        estimated_cost_usd=0.0,
+        within_budget=True,
+        provider_count=len({route.provider for route in routes if route.provider}),
+        fallback_count=fallback_count,
+    )
+
+
 def _rerank_summary(summary: RerankSummary | None) -> dict[str, object] | None:
     if summary is None:
         return None
@@ -376,4 +434,34 @@ def _trace_delivery_summary(summary: TraceDeliverySummary | None) -> dict[str, o
         "submitted_count": summary.submitted_count,
         "project": summary.project,
         "error_summary": summary.error_summary,
+    }
+
+
+def _routing_summary(summary: RoutingSummary | None) -> dict[str, object] | None:
+    if summary is None:
+        return None
+    return {
+        "mode": summary.mode,
+        "routes": [
+            {
+                "node": route.node,
+                "provider": route.provider,
+                "model": route.model,
+                "fallback_used": route.fallback_used,
+                "error_summary": route.error_summary,
+            }
+            for route in summary.routes
+        ],
+    }
+
+
+def _budget_summary(summary: BudgetSummary | None) -> dict[str, object] | None:
+    if summary is None:
+        return None
+    return {
+        "max_budget_usd": summary.max_budget_usd,
+        "estimated_cost_usd": summary.estimated_cost_usd,
+        "within_budget": summary.within_budget,
+        "provider_count": summary.provider_count,
+        "fallback_count": summary.fallback_count,
     }

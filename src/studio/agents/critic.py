@@ -16,6 +16,7 @@ from studio.models.schemas import (
     QualityScores,
     RetrievedChunk,
 )
+from studio.routing import load_model_routing_policy
 
 
 def basic_quality_scores(citation_passed: bool) -> QualityScores:
@@ -182,6 +183,21 @@ class CriticRouter:
         return self.provider.judge(article, citations, chunks, citation_report, context_grade)
 
     def _build_provider(self) -> QualityJudgeProvider:
+        if self.config.model_routing_mode.lower() == "node":
+            policy = load_model_routing_policy(self.config.model_routing_config or "config/models.yaml")
+            node = policy.node("critic")
+            provider_name = node.provider if node is not None else "rules"
+            if provider_name != "deepseek":
+                return RulesJudgeProvider()
+            provider_config = (self.config.model_providers or {}).get("deepseek")
+            if provider_config is None or not provider_config.api_key:
+                return RulesJudgeProvider()
+            return DeepSeekJudgeProvider(
+                model_name=node.primary_model if node is not None else self.config.critic_model_name,
+                base_url=provider_config.base_url,
+                api_key=provider_config.api_key,
+                max_retries=self.config.critic_max_retries,
+            )
         if self.config.critic_provider.lower() == "deepseek":
             provider_config = (self.config.model_providers or {}).get("deepseek")
             if provider_config is None or not provider_config.api_key:
