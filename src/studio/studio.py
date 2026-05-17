@@ -181,7 +181,7 @@ class ContentStudio:
             "rerank": _rerank_summary(record.rerank_summary),
             "agentic_loop": _agentic_loop_summary(record.agentic_loop_summary),
             "judge": _judge_summary(record.judge_summary),
-            "tools": _tools_summary(record.tool_calls),
+            "tools": _tools_summary(record.tool_calls, self.config.mcp_allowed_tools),
             "trace_delivery": _trace_delivery_summary(record.trace_delivery_summary),
             "routing": _routing_summary(record.routing_summary),
             "budget": _budget_summary(record.budget_summary),
@@ -315,9 +315,9 @@ def _build_reranker(config: StudioConfig):
 def _build_tool_registry(config: StudioConfig, registry: ToolRegistry | None) -> ToolRegistry | None:
     if config.graph_mode.lower() != "agentic":
         return None
-    if config.mcp_tools_mode.lower() != "metadata_only":
+    if config.mcp_tools_mode.lower() not in {"metadata_only", "server_metadata_only"}:
         return None
-    return registry or ToolRegistry.default()
+    return registry or ToolRegistry.from_config(config)
 
 
 def _deliver_trace_events(
@@ -417,11 +417,13 @@ def _judge_summary(summary: JudgeSummary | None) -> dict[str, object] | None:
     }
 
 
-def _tools_summary(tool_calls: list[ToolCallSummary]) -> dict[str, object]:
+def _tools_summary(tool_calls: list[ToolCallSummary], allowed_tools: list[str] | None = None) -> dict[str, object]:
     return {
         "tool_call_count": len(tool_calls),
         "failed_count": sum(1 for call in tool_calls if call.status != "succeeded"),
+        "denied_count": sum(1 for call in tool_calls if call.status == "denied"),
         "tool_names": sorted({call.tool_name for call in tool_calls}),
+        "allowed_tools": list(allowed_tools or []),
     }
 
 

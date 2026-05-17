@@ -44,6 +44,9 @@ class ConfigEnvTests(unittest.TestCase):
                         "GRAPH_MODE=agentic",
                         "MAX_RETRIEVAL_ITERATIONS=3",
                         "MCP_TOOLS_MODE=metadata_only",
+                        "MCP_SERVER_URL=http://mcp.example/tools",
+                        "MCP_ALLOWED_TOOLS=resolve_source_metadata,other_tool",
+                        "MCP_TIMEOUT_SECONDS=7",
                         "CRITIC_PROVIDER=deepseek",
                         "CRITIC_MODEL_NAME=deepseek-chat",
                         "CRITIC_MAX_RETRIES=3",
@@ -90,6 +93,9 @@ class ConfigEnvTests(unittest.TestCase):
             self.assertEqual(config.graph_mode, "agentic")
             self.assertEqual(config.max_retrieval_iterations, 3)
             self.assertEqual(config.mcp_tools_mode, "metadata_only")
+            self.assertEqual(config.mcp_server_url, "http://mcp.example/tools")
+            self.assertEqual(config.mcp_allowed_tools, ["resolve_source_metadata", "other_tool"])
+            self.assertEqual(config.mcp_timeout_seconds, 7)
             self.assertEqual(config.critic_provider, "deepseek")
             self.assertEqual(config.critic_model_name, "deepseek-chat")
             self.assertEqual(config.critic_max_retries, 3)
@@ -159,12 +165,34 @@ class ConfigEnvTests(unittest.TestCase):
     def test_mcp_tools_mode_defaults_to_off_and_env_overrides_dotenv(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / ".env").write_text("MCP_TOOLS_MODE=off\n", encoding="utf-8")
-            with patch.dict(os.environ, {"MCP_TOOLS_MODE": "metadata_only"}, clear=True):
+            (root / ".env").write_text(
+                "\n".join(
+                    [
+                        "MCP_TOOLS_MODE=off",
+                        "MCP_SERVER_URL=http://dotenv.example/mcp",
+                        "MCP_ALLOWED_TOOLS=from_dotenv",
+                        "MCP_TIMEOUT_SECONDS=3",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            with patch.dict(
+                os.environ,
+                {
+                    "MCP_TOOLS_MODE": "server_metadata_only",
+                    "MCP_SERVER_URL": "http://env.example/mcp",
+                    "MCP_ALLOWED_TOOLS": "resolve_source_metadata",
+                    "MCP_TIMEOUT_SECONDS": "9",
+                },
+                clear=True,
+            ):
                 with patch("pathlib.Path.cwd", return_value=root):
                     config = StudioConfig.default()
 
-            self.assertEqual(config.mcp_tools_mode, "metadata_only")
+            self.assertEqual(config.mcp_tools_mode, "server_metadata_only")
+            self.assertEqual(config.mcp_server_url, "http://env.example/mcp")
+            self.assertEqual(config.mcp_allowed_tools, ["resolve_source_metadata"])
+            self.assertEqual(config.mcp_timeout_seconds, 9)
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -173,6 +201,9 @@ class ConfigEnvTests(unittest.TestCase):
                     config = StudioConfig.default()
 
             self.assertEqual(config.mcp_tools_mode, "off")
+            self.assertIsNone(config.mcp_server_url)
+            self.assertEqual(config.mcp_allowed_tools, ["resolve_source_metadata"])
+            self.assertEqual(config.mcp_timeout_seconds, 5)
 
     def test_langsmith_environment_variables_override_dotenv_values(self):
         with tempfile.TemporaryDirectory() as tmp:

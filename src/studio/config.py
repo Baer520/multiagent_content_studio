@@ -38,6 +38,9 @@ class StudioConfig:
     graph_mode: str = "mvp"
     max_retrieval_iterations: int = 2
     mcp_tools_mode: str = "off"
+    mcp_server_url: str | None = None
+    mcp_allowed_tools: list[str] | None = None
+    mcp_timeout_seconds: int = 5
     critic_provider: str = "rules"
     critic_model_name: str = "deepseek-chat"
     critic_max_retries: int = 2
@@ -80,6 +83,13 @@ class StudioConfig:
             graph_mode=_get_config(values, "GRAPH_MODE", "mvp"),
             max_retrieval_iterations=int(_get_config(values, "MAX_RETRIEVAL_ITERATIONS", "2")),
             mcp_tools_mode=_get_config(values, "MCP_TOOLS_MODE", "off"),
+            mcp_server_url=_get_optional_config(values, "MCP_SERVER_URL"),
+            mcp_allowed_tools=_get_list_config(
+                values,
+                "MCP_ALLOWED_TOOLS",
+                ["resolve_source_metadata"],
+            ),
+            mcp_timeout_seconds=int(_get_config(values, "MCP_TIMEOUT_SECONDS", "5")),
             critic_provider=_get_config(values, "CRITIC_PROVIDER", "rules"),
             critic_model_name=_get_config(
                 values,
@@ -147,3 +157,14 @@ def _get_bool_config(values: os._Environ[str] | dict[str, str], key: str, defaul
     if value in (None, ""):
         return default
     return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _get_list_config(
+    values: os._Environ[str] | dict[str, str],
+    key: str,
+    default: list[str],
+) -> list[str]:
+    value = values.get(key)
+    if value in (None, ""):
+        return list(default)
+    return [item.strip() for item in value.split(",") if item.strip()]
