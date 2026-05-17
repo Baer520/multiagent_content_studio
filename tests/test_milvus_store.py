@@ -21,6 +21,7 @@ class FakeMilvusClient:
         self.created = []
         self.inserted = []
         self.flushed = []
+        self.dropped = []
 
     def has_collection(self, collection_name: str) -> bool:
         return collection_name in self.collections
@@ -54,6 +55,10 @@ class FakeMilvusClient:
 
     def query(self, collection_name: str, filter: str, output_fields: list[str], limit: int):
         return self.collections[collection_name]["rows"][:limit]
+
+    def drop_collection(self, collection_name: str):
+        self.dropped.append(collection_name)
+        self.collections.pop(collection_name, None)
 
 
 class MilvusVectorStoreTests(unittest.TestCase):
@@ -168,6 +173,8 @@ class MilvusVectorStoreTests(unittest.TestCase):
         self.assertEqual(collections[0].backend, "milvus")
         self.assertIsNone(collections[0].index_path)
         self.assertEqual(collections[0].milvus_uri, "./milvus.db")
+        self.assertEqual(collections[0].index_type, "AUTOINDEX")
+        self.assertEqual(collections[0].index_params, {"metric_type": "COSINE"})
         self.assertEqual(collections[0].metadata_fields, ["section", "source"])
 
     def test_list_collections_infers_metadata_fields_without_memory_cache(self):
@@ -195,6 +202,47 @@ class MilvusVectorStoreTests(unittest.TestCase):
         collections = second_store.list_collections()
 
         self.assertEqual(collections[0].metadata_fields, ["section", "source"])
+
+    def test_drop_collection_calls_milvus_and_reports_count(self):
+        client = FakeMilvusClient()
+        store = MilvusVectorStore(
+            uri="./milvus.db",
+            embedding_model=TinyEmbeddingModel(),
+            client=client,
+        )
+        store.upsert_documents(
+            "notes",
+            [
+                Document(
+                    page_content="aaa",
+                    metadata={"chunk_id": "c1", "source": "a.md", "section": "Intro"},
+                )
+            ],
+        )
+
+        report = store.drop_collection("notes")
+
+        self.assertTrue(report.succeeded)
+        self.assertEqual(report.operation, "drop")
+        self.assertEqual(report.collection_name, "notes")
+        self.assertEqual(report.backend, "milvus")
+        self.assertEqual(report.chunk_count_before, 1)
+        self.assertEqual(client.dropped, ["notes"])
+        self.assertEqual(store.list_collections(), [])
+
+    def test_drop_missing_collection_reports_failure(self):
+        client = FakeMilvusClient()
+        store = MilvusVectorStore(
+            uri="./milvus.db",
+            embedding_model=TinyEmbeddingModel(),
+            client=client,
+        )
+
+        report = store.drop_collection("missing")
+
+        self.assertFalse(report.succeeded)
+        self.assertEqual(report.error_summary, "Collection does not exist: missing")
+        self.assertEqual(client.dropped, [])
 
 
 if __name__ == "__main__":

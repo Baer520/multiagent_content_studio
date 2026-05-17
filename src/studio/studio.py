@@ -14,6 +14,7 @@ from studio.mcp import ToolRegistry
 from studio.models.schemas import (
     ArticleResult,
     CollectionInfo,
+    CollectionOperationReport,
     IngestReport,
     RerankSummary,
     RunRecord,
@@ -140,6 +141,20 @@ class ContentStudio:
     def list_collections(self) -> list[CollectionInfo]:
         return self.store.list_collections()
 
+    def drop_collection(self, collection_name: str) -> CollectionOperationReport:
+        return self.store.drop_collection(collection_name)
+
+    def reset_collection(self, collection_name: str) -> CollectionOperationReport:
+        report = self.store.drop_collection(collection_name)
+        return CollectionOperationReport(
+            operation="reset",
+            collection_name=report.collection_name,
+            backend=report.backend,
+            succeeded=report.succeeded,
+            chunk_count_before=report.chunk_count_before,
+            error_summary=report.error_summary,
+        )
+
     def get_status(self, task_id: str) -> dict[str, object]:
         record = self.run_store.load(task_id)
         model_call = record.model_calls[0] if record.model_calls else None
@@ -171,7 +186,9 @@ class ContentStudio:
         raise ValueError(f"Unsupported export format: {format}")
 
     @staticmethod
-    def to_dict(result: ArticleResult | IngestReport | CollectionInfo | list[CollectionInfo]) -> object:
+    def to_dict(
+        result: ArticleResult | IngestReport | CollectionInfo | CollectionOperationReport | list[CollectionInfo],
+    ) -> object:
         if isinstance(result, list):
             return [asdict(item) for item in result]
         return asdict(result)

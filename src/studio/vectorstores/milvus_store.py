@@ -8,8 +8,13 @@ from typing import Protocol
 
 from langchain_core.documents import Document
 
-from studio.models.schemas import CollectionInfo, RetrievedChunk
-from studio.vectorstores.schema import DEFAULT_METRIC_TYPE, DEFAULT_PRIMARY_KEY, DEFAULT_VECTOR_FIELD
+from studio.models.schemas import CollectionInfo, CollectionOperationReport, RetrievedChunk
+from studio.vectorstores.schema import (
+    DEFAULT_METRIC_TYPE,
+    DEFAULT_MILVUS_INDEX_TYPE,
+    DEFAULT_PRIMARY_KEY,
+    DEFAULT_VECTOR_FIELD,
+)
 
 
 class EmbeddingModel(Protocol):
@@ -100,9 +105,41 @@ class LocalMilvusLikeStore:
                     primary_key=DEFAULT_PRIMARY_KEY,
                     metric_type=DEFAULT_METRIC_TYPE,
                     metadata_fields=metadata_fields,
+                    index_type=None,
+                    index_params={},
                 )
             )
         return collections
+
+    def drop_collection(self, collection_name: str) -> CollectionOperationReport:
+        path = self._collection_path(collection_name)
+        if not path.exists():
+            return CollectionOperationReport(
+                operation="drop",
+                collection_name=collection_name,
+                backend="local_json",
+                succeeded=False,
+                error_summary=f"Collection does not exist: {collection_name}",
+            )
+        chunk_count_before = self.count(collection_name)
+        try:
+            path.unlink()
+        except Exception as exc:
+            return CollectionOperationReport(
+                operation="drop",
+                collection_name=collection_name,
+                backend="local_json",
+                succeeded=False,
+                chunk_count_before=chunk_count_before,
+                error_summary=f"{type(exc).__name__}: {exc}",
+            )
+        return CollectionOperationReport(
+            operation="drop",
+            collection_name=collection_name,
+            backend="local_json",
+            succeeded=True,
+            chunk_count_before=chunk_count_before,
+        )
 
     def _collection_path(self, collection_name: str) -> Path:
         safe_name = re.sub(r"[^a-zA-Z0-9_.-]", "_", collection_name)
@@ -202,9 +239,41 @@ class MilvusVectorStore:
                     metric_type=DEFAULT_METRIC_TYPE,
                     metadata_fields=self._metadata_fields_by_collection.get(name)
                     or self._infer_metadata_fields(name),
+                    index_type=DEFAULT_MILVUS_INDEX_TYPE,
+                    index_params={"metric_type": DEFAULT_METRIC_TYPE},
                 )
             )
         return collections
+
+    def drop_collection(self, collection_name: str) -> CollectionOperationReport:
+        if not self.client.has_collection(collection_name):
+            return CollectionOperationReport(
+                operation="drop",
+                collection_name=collection_name,
+                backend="milvus",
+                succeeded=False,
+                error_summary=f"Collection does not exist: {collection_name}",
+            )
+        chunk_count_before = self.count(collection_name)
+        try:
+            self.client.drop_collection(collection_name)
+            self._metadata_fields_by_collection.pop(collection_name, None)
+        except Exception as exc:
+            return CollectionOperationReport(
+                operation="drop",
+                collection_name=collection_name,
+                backend="milvus",
+                succeeded=False,
+                chunk_count_before=chunk_count_before,
+                error_summary=f"{type(exc).__name__}: {exc}",
+            )
+        return CollectionOperationReport(
+            operation="drop",
+            collection_name=collection_name,
+            backend="milvus",
+            succeeded=True,
+            chunk_count_before=chunk_count_before,
+        )
 
     def _infer_metadata_fields(self, collection_name: str) -> list[str]:
         try:
