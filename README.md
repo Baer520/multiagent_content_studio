@@ -2,7 +2,7 @@
 
 基于 `PRD.md` 初始化的 LangChain / LangGraph / RAG 内容创作实战项目。
 
-当前代码已完成 **Phase 1 MVP 链路**，并推进到 **Phase 2A/2B/2C/3A/3B/3C/3D/4A/4B/4C/4D/4E/4F/4G**：本地 JSON fallback 与真实 Milvus + BGE embedding 可以通过 `.env` 切换，生成侧默认保持 deterministic，可通过配置 opt-in 接入 DeepSeek/Qwen/豆包 writer，并支持本地任务持久化、`status` / `export`、metadata-only trace、PDF 解析质量报告、rules-only 质量评估闭环、opt-in BGE reranker、opt-in semantic chunking A/B 评估、RAG evaluation report、opt-in LangGraph 条件检索循环、optional LLM Judge critic、metadata-only MCP 工具调用记录、可配置 LangSmith trace 发送、显式 collection 管理和节点级模型路由 metadata。
+当前代码已完成 **Phase 1 MVP 链路**，并推进到 **Phase 2A/2B/2C/3A/3B/3C/3D/4A/4B/4C/4D/4E/4F/4G/4H**：本地 JSON fallback 与真实 Milvus + BGE embedding 可以通过 `.env` 切换，生成侧默认保持 deterministic，可通过配置 opt-in 接入 DeepSeek/Qwen/豆包 writer，并支持本地任务持久化、`status` / `export`、metadata-only trace、PDF 解析质量报告、rules-only 质量评估闭环、opt-in BGE reranker、opt-in semantic chunking A/B 评估、RAG evaluation report、opt-in LangGraph 条件检索循环、optional LLM Judge critic、metadata-only MCP 工具调用记录、可配置 LangSmith trace 发送、显式 collection 管理、节点级模型路由 metadata 和 MCP 工具权限白名单。
 
 ## 当前能力
 
@@ -30,6 +30,7 @@
 22. 设置 `LANGSMITH_TRACING=true` 且配置 `LANGSMITH_API_KEY` 后，metadata-only trace 会发送到 LangSmith；失败或缺 key 不影响 `create`。
 23. 使用 `drop-collection` / `reset-collection` 显式清理 local JSON 或 Milvus collection；删除类命令必须传 `--yes`。
 24. 设置 `MODEL_ROUTING_MODE=node` 后，`create` 会读取 `config/models.yaml` 的节点级模型策略，并在结果中记录 routing/budget summary。
+25. 设置 `MCP_TOOLS_MODE=server_metadata_only` 后，可通过 `MCP_SERVER_URL` 调用真实 MCP server adapter，并用 `MCP_ALLOWED_TOOLS` 做白名单控制。
 
 ## 快速开始
 
@@ -78,6 +79,9 @@ TRACE_MODE=metadata_only
 GRAPH_MODE=mvp
 MAX_RETRIEVAL_ITERATIONS=2
 MCP_TOOLS_MODE=off
+MCP_SERVER_URL=
+MCP_ALLOWED_TOOLS=resolve_source_metadata
+MCP_TIMEOUT_SECONDS=5
 CRITIC_PROVIDER=rules
 CRITIC_MODEL_NAME=deepseek-chat
 CRITIC_MAX_RETRIES=2
@@ -144,6 +148,8 @@ Phase 4D 的 MCP 工具边界默认关闭。`MCP_TOOLS_MODE=metadata_only` 仅�
 Phase 4E 的 LangSmith 发送默认关闭。`TRACE_MODE=metadata_only` 负责生成本地 trace events；同时设置 `LANGSMITH_TRACING=true` 和 `LANGSMITH_API_KEY` 时，会将 step、provider/model、latency、retry、chunk_id/source、error summary 等 metadata 发送到 `LANGSMITH_PROJECT`。缺 key、关闭 tracing 或发送失败时只记录 `trace_delivery_summary`，不会改变 `create` 的任务状态，也不会导出 API key、prompt、article 正文、citation evidence 或 retrieved chunk 原文。
 
 Phase 4G 的节点级模型路由默认关闭。`MODEL_ROUTING_MODE=global` 保持既有 `MODEL_PROVIDER` 和 `CRITIC_PROVIDER` 行为；`MODEL_ROUTING_MODE=node` 会读取 `MODEL_ROUTING_CONFIG` 指向的 YAML，使用 `nodes.grounded_writer.primary_model` 选择 writer provider/model，使用 `nodes.critic.primary_model` 选择 critic provider/model。`query_planner` 和 `context_grader` 本阶段仍是 rules-only，只进入 routing summary。`create`、`status` 和 JSON export 会包含 `routing_summary` 与 `budget_summary`，不会导出 API key、prompt 或 chunk 原文。
+
+Phase 4H 的真实 MCP server adapter 默认关闭。`MCP_TOOLS_MODE=metadata_only` 继续使用本地 fake adapter；`MCP_TOOLS_MODE=server_metadata_only` 会通过 `MCP_SERVER_URL` 调用 server adapter。`MCP_ALLOWED_TOOLS` 控制工具白名单，未授权工具会记录 denied summary，不中断 `create`。MCP payload 和导出结果仍只包含 citation id、chunk id、source、metadata keys、耗时和错误摘要，不包含 chunk 原文、prompt、API key、citation evidence、article 或 raw MCP payload。
 
 ## 项目结构
 
@@ -288,8 +294,15 @@ Phase 4G 的节点级模型路由默认关闭。`MODEL_ROUTING_MODE=global` 保�
 - `query_planner` 与 `context_grader` 本阶段只记录 rules-only route metadata，不调用真实模型。
 - `create`、`status` 和 JSON export 包含 routing/budget summary，摘要不包含 API key、prompt 或 chunk 原文。
 
+## Phase 4H 当前验收口径
+
+- `.env` 支持 `MCP_SERVER_URL`、`MCP_ALLOWED_TOOLS` 和 `MCP_TIMEOUT_SECONDS`。
+- `MCP_TOOLS_MODE=metadata_only` 保持本地 fake adapter；`server_metadata_only` 使用 server-backed adapter。
+- `ToolPermissionPolicy` 只允许白名单工具，拒绝时记录 denied `ToolCallSummary` 且不中断主流程。
+- MCP server 调用异常、超时或非法响应会记录 failed summary，不影响文章生成、citation report 或 quality report。
+- `status` 和 JSON export 包含工具数量、失败数量、拒绝数量和白名单摘要，但不包含 raw MCP payload、chunk 原文或密钥。
+
 ## 下一步实现方向
 
-1. 接入真实 MCP server、权限控制和工具白名单。
-2. 将 LangSmith trace 扩展到 dataset/evaluation，但继续保持默认 metadata-only。
-3. 做最终演示收尾：一键 smoke/demo、真实服务验收指南和分支清理。
+1. 将 LangSmith trace 扩展到 dataset/evaluation，但继续保持默认 metadata-only。
+2. 做最终演示收尾：一键 smoke/demo、真实服务验收指南和分支清理。

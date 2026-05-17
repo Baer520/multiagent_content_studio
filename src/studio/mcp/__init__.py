@@ -1,4 +1,4 @@
-from studio.mcp.client import MCPClient
-from studio.mcp.tools import ResolveSourceMetadataTool, ToolRegistry
+from studio.mcp.client import HttpMCPClient, MCPClient
+from studio.mcp.tools import ResolveSourceMetadataTool, ToolPermissionPolicy, ToolRegistry
 
-__all__ = ["MCPClient", "ResolveSourceMetadataTool", "ToolRegistry"]
+__all__ = ["HttpMCPClient", "MCPClient", "ResolveSourceMetadataTool", "ToolPermissionPolicy", "ToolRegistry"]
