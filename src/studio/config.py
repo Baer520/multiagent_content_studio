@@ -32,8 +32,10 @@ class StudioConfig:
     runs_dir: Path | None = None
     trace_mode: str = "off"
     langsmith_tracing: bool = False
+    langsmith_evaluation: bool = False
     langsmith_api_key: str | None = None
     langsmith_project: str = "multiagent-content-studio"
+    langsmith_dataset_name: str = "multiagent-content-studio-golden"
     langsmith_endpoint: str | None = None
     graph_mode: str = "mvp"
     max_retrieval_iterations: int = 2
@@ -77,8 +79,14 @@ class StudioConfig:
             runs_dir=root / _get_config(values, "RUNS_DIR", "data/runs"),
             trace_mode=_get_config(values, "TRACE_MODE", "off"),
             langsmith_tracing=_get_bool_config(values, "LANGSMITH_TRACING", False),
+            langsmith_evaluation=_get_bool_config(values, "LANGSMITH_EVALUATION", False),
             langsmith_api_key=_get_optional_config(values, "LANGSMITH_API_KEY"),
             langsmith_project=_get_config(values, "LANGSMITH_PROJECT", "multiagent-content-studio"),
+            langsmith_dataset_name=_get_config(
+                values,
+                "LANGSMITH_DATASET_NAME",
+                "multiagent-content-studio-golden",
+            ),
             langsmith_endpoint=_get_optional_config(values, "LANGSMITH_ENDPOINT"),
             graph_mode=_get_config(values, "GRAPH_MODE", "mvp"),
             max_retrieval_iterations=int(_get_config(values, "MAX_RETRIEVAL_ITERATIONS", "2")),

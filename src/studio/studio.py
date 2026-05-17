@@ -29,6 +29,7 @@ from studio.models.schemas import (
 from studio.retrieval import BgeReranker, Retriever
 from studio.runs import LocalRunStore, export_run_markdown
 from studio.tracing import LangSmithTraceSink
+from studio.tracing import LangSmithEvaluationSink
 from studio.routing import load_model_routing_policy
 from studio.vectorstores import build_vector_store
 
@@ -39,12 +40,14 @@ class ContentStudio:
         config: StudioConfig | None = None,
         tool_registry: ToolRegistry | None = None,
         trace_sink: LangSmithTraceSink | None = None,
+        evaluation_sink: LangSmithEvaluationSink | None = None,
     ):
         self.config = config or StudioConfig.default()
         self.store = build_vector_store(self.config)
         self.run_store = LocalRunStore(self.config.runs_dir or (self.config.root_dir / "data" / "runs"))
         self.tool_registry = tool_registry
         self.trace_sink = trace_sink
+        self.evaluation_sink = evaluation_sink
 
     def ingest_documents(self, path: str | Path, collection_name: str) -> IngestReport:
         documents, pdf_reports, failed_documents = load_documents_with_report(path)
@@ -195,6 +198,10 @@ class ContentStudio:
         if format == "json":
             return asdict(record)
         raise ValueError(f"Unsupported export format: {format}")
+
+    def deliver_evaluation_report(self, report):
+        sink = self.evaluation_sink or LangSmithEvaluationSink.from_config(self.config)
+        return sink.deliver(report)
 
     @staticmethod
     def to_dict(
