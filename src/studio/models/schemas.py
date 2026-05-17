@@ -150,6 +150,18 @@ class CollectionInfo:
     primary_key: str
     metric_type: str
     metadata_fields: list[str]
+    index_type: str | None = None
+    index_params: dict[str, object] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class CollectionOperationReport:
+    operation: str
+    collection_name: str
+    backend: str
+    succeeded: bool
+    chunk_count_before: int = 0
+    error_summary: str | None = None
 
 
 @dataclass(frozen=True)

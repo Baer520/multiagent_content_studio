@@ -2,7 +2,7 @@
 
 基于 `PRD.md` 初始化的 LangChain / LangGraph / RAG 内容创作实战项目。
 
-当前代码已完成 **Phase 1 MVP 链路**，并推进到 **Phase 2A/2B/2C/3A/3B/3C/3D/4A/4B/4C/4D/4E**：本地 JSON fallback 与真实 Milvus + BGE embedding 可以通过 `.env` 切换，生成侧默认保持 deterministic，可通过配置 opt-in 接入 DeepSeek/Qwen/豆包 writer，并支持本地任务持久化、`status` / `export`、metadata-only trace、PDF 解析质量报告、rules-only 质量评估闭环、opt-in BGE reranker、opt-in semantic chunking A/B 评估、RAG evaluation report、opt-in LangGraph 条件检索循环、optional LLM Judge critic、metadata-only MCP 工具调用记录和可配置 LangSmith trace 发送。
+当前代码已完成 **Phase 1 MVP 链路**，并推进到 **Phase 2A/2B/2C/3A/3B/3C/3D/4A/4B/4C/4D/4E/4F**：本地 JSON fallback 与真实 Milvus + BGE embedding 可以通过 `.env` 切换，生成侧默认保持 deterministic，可通过配置 opt-in 接入 DeepSeek/Qwen/豆包 writer，并支持本地任务持久化、`status` / `export`、metadata-only trace、PDF 解析质量报告、rules-only 质量评估闭环、opt-in BGE reranker、opt-in semantic chunking A/B 评估、RAG evaluation report、opt-in LangGraph 条件检索循环、optional LLM Judge critic、metadata-only MCP 工具调用记录、可配置 LangSmith trace 发送和显式 collection 管理。
 
 ## 当前能力
 
@@ -13,7 +13,7 @@
 5. 使用 deterministic local writer 生成带 citation 的文章草稿。
 6. 校验 citation 的 `chunk_id` 和 `evidence_text`。
 7. 运行最小 golden set，覆盖检索和引用回归。
-8. 使用 `collections` 查看知识库名称、chunk 数、后端类型、索引路径或 Milvus URI、向量字段、主键字段、metric 和 metadata 字段。
+8. 使用 `collections` 查看知识库名称、chunk 数、后端类型、索引路径或 Milvus URI、向量字段、主键字段、metric、index 参数和 metadata 字段。
 9. 使用 `smoke-milvus` 对 `.env` 中的 Milvus URI 与 BGE embedding 做端到端 smoke test。
 10. 使用 retrieval parity 工具对比 reference store 与 candidate store 的检索命中情况。
 11. 使用 `MODEL_PROVIDER=deepseek` opt-in 接入 DeepSeek OpenAI-compatible endpoint，失败时按配置重试并降级到 deterministic writer。
@@ -28,6 +28,7 @@
 20. 设置 `MODEL_PROVIDER=qwen|doubao` 后，writer 会通过 OpenAI-compatible endpoint 调用对应真实模型，失败时降级 deterministic writer。
 21. 设置 `GRAPH_MODE=agentic` 且 `MCP_TOOLS_MODE=metadata_only` 后，citation source metadata resolver 会记录工具调用摘要，并写入 status、JSON export 和 trace。
 22. 设置 `LANGSMITH_TRACING=true` 且配置 `LANGSMITH_API_KEY` 后，metadata-only trace 会发送到 LangSmith；失败或缺 key 不影响 `create`。
+23. 使用 `drop-collection` / `reset-collection` 显式清理 local JSON 或 Milvus collection；删除类命令必须传 `--yes`。
 
 ## 快速开始
 
@@ -100,13 +101,16 @@ $env:PYTHONPATH='src'
 .venv\Scripts\python.exe -m studio.main evaluate --golden-set examples/golden_set.yaml --collection langgraph_notes
 .venv\Scripts\python.exe -m studio.main evaluate-chunking --path examples/docs --golden-set examples/golden_set.yaml --collection-prefix langgraph_ab
 .venv\Scripts\python.exe -c "from studio.studio import ContentStudio; from studio.evaluation.golden import run_golden_set; s=ContentStudio(); print(run_golden_set(s, 'examples/golden_set.yaml', 'langgraph_notes'))"
+.venv\Scripts\python.exe -m studio.main drop-collection --collection langgraph_notes --yes
 ```
 
 如果使用 `VECTOR_STORE_BACKEND=local`，本地索引运行产物会写入 `data/indexes/`。该目录用于开发运行，不应提交生成的 JSON 索引文件。
 
 如果使用 `VECTOR_STORE_BACKEND=milvus`，`ingest` 会将 chunks 和 embeddings 写入 `.env` 中的 `MILVUS_URI`；`create` 会从 Milvus 检索 chunks 并继续走当前 deterministic writer 与 citation verifier。
 
-`collections` 会返回当前知识库名称、chunk 数、后端类型、索引路径、向量字段、主键字段、metric 和 metadata 字段；Milvus 后端会从 collection 中抽样推断 metadata 字段，避免只依赖进程内缓存。
+`collections` 会返回当前知识库名称、chunk 数、后端类型、索引路径、向量字段、主键字段、metric、index 类型/参数和 metadata 字段；Milvus 后端会从 collection 中抽样推断 metadata 字段，避免只依赖进程内缓存。
+
+`drop-collection --collection <name> --yes` 会显式删除对应 local JSON 索引文件或 Milvus collection，并返回 operation report，包括删除前 chunk 数、后端类型和错误摘要。`reset-collection --collection <name> --yes` 使用同一条安全路径清空 collection，后续可重新运行 `ingest` 创建。未传 `--yes` 时命令会拒绝执行，避免误删。
 
 非 Windows 环境可使用 Milvus Lite `.db` URI；Windows 开发环境建议使用 Docker/独立 Milvus 服务 URI，因为 `milvus-lite` 依赖当前不安装到 `win32` 平台。
 
@@ -263,9 +267,16 @@ Phase 4E 的 LangSmith 发送默认关闭。`TRACE_MODE=metadata_only` 负责生
 - 缺少 key、关闭 tracing 或 LangSmith client 失败时记录 `trace_delivery_summary`，不影响 `create` 成功。
 - `status` 和 JSON export 包含 trace delivery summary；Markdown export 不展示 LangSmith 发送细节。
 
+## Phase 4F 当前验收口径
+
+- `collections` 输出包含 vector field、primary key、metric、index type、index params 和 metadata fields。
+- `drop-collection --collection <name> --yes` 可删除 local JSON 或 Milvus collection，并返回 `CollectionOperationReport`。
+- `reset-collection --collection <name> --yes` 以显式 drop 方式清空 collection，方便重新 ingest。
+- 缺少 `--yes` 时删除类命令会拒绝执行；不存在的 collection 会返回清晰失败报告。
+- Milvus drop 使用 `MilvusClient.drop_collection`；local backend 只删除安全转换后的索引文件。
+
 ## 下一步实现方向
 
-1. 为 Milvus 后端补充更完整的 collection 管理能力，包括显式 drop/reset、索引参数和错误报告。
-2. 增加更细粒度的节点级模型路由和成本预算策略。
-3. 接入真实 MCP server、权限控制和工具白名单。
-4. 将 LangSmith trace 扩展到 dataset/evaluation，但继续保持默认 metadata-only。
+1. 增加更细粒度的节点级模型路由和成本预算策略。
+2. 接入真实 MCP server、权限控制和工具白名单。
+3. 将 LangSmith trace 扩展到 dataset/evaluation，但继续保持默认 metadata-only。

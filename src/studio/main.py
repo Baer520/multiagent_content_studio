@@ -23,6 +23,14 @@ def main() -> None:
 
     subparsers.add_parser("collections")
 
+    drop_collection_parser = subparsers.add_parser("drop-collection")
+    drop_collection_parser.add_argument("--collection", required=True)
+    drop_collection_parser.add_argument("--yes", action="store_true")
+
+    reset_collection_parser = subparsers.add_parser("reset-collection")
+    reset_collection_parser.add_argument("--collection", required=True)
+    reset_collection_parser.add_argument("--yes", action="store_true")
+
     status_parser = subparsers.add_parser("status")
     status_parser.add_argument("--task-id", required=True)
 
@@ -91,6 +99,14 @@ def main() -> None:
         studio = ContentStudio(config)
         if args.command == "collections":
             result = studio.list_collections()
+        elif args.command == "drop-collection":
+            if not args.yes:
+                parser.error("drop-collection requires --yes to confirm deleting a collection")
+            result = studio.drop_collection(args.collection)
+        elif args.command == "reset-collection":
+            if not args.yes:
+                parser.error("reset-collection requires --yes to confirm deleting a collection")
+            result = studio.reset_collection(args.collection)
         elif args.command == "evaluate":
             try:
                 result = run_evaluation_report(studio, args.golden_set, args.collection)
