@@ -18,6 +18,7 @@ from studio.models import (
     RunRecord,
     TraceEvent,
     AgenticLoopSummary,
+    ToolCallSummary,
 )
 
 
@@ -96,6 +97,7 @@ def _sanitize_run(record: RunRecord) -> RunRecord:
         rerank_summary=record.rerank_summary,
         agentic_loop_summary=record.agentic_loop_summary,
         judge_summary=record.judge_summary,
+        tool_calls=record.tool_calls,
     )
 
 
@@ -119,6 +121,7 @@ def _run_from_dict(data: dict[str, object]) -> RunRecord:
         rerank_summary=_rerank_summary_from_dict(data.get("rerank_summary")),
         agentic_loop_summary=_agentic_loop_summary_from_dict(data.get("agentic_loop_summary")),
         judge_summary=_judge_summary_from_dict(data.get("judge_summary")),
+        tool_calls=[ToolCallSummary(**item) for item in data.get("tool_calls", [])],
     )
 
 

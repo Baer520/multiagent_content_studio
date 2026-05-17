@@ -33,6 +33,7 @@ class StudioConfig:
     trace_mode: str = "off"
     graph_mode: str = "mvp"
     max_retrieval_iterations: int = 2
+    mcp_tools_mode: str = "off"
     critic_provider: str = "rules"
     critic_model_name: str = "deepseek-chat"
     critic_max_retries: int = 2
@@ -68,6 +69,7 @@ class StudioConfig:
             trace_mode=_get_config(values, "TRACE_MODE", "off"),
             graph_mode=_get_config(values, "GRAPH_MODE", "mvp"),
             max_retrieval_iterations=int(_get_config(values, "MAX_RETRIEVAL_ITERATIONS", "2")),
+            mcp_tools_mode=_get_config(values, "MCP_TOOLS_MODE", "off"),
             critic_provider=_get_config(values, "CRITIC_PROVIDER", "rules"),
             critic_model_name=_get_config(
                 values,

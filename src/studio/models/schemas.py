@@ -98,6 +98,19 @@ class JudgeSummary:
 
 
 @dataclass(frozen=True)
+class ToolCallSummary:
+    tool_name: str
+    status: str
+    latency_ms: int = 0
+    citation_id: str | None = None
+    chunk_id: str | None = None
+    source: str | None = None
+    input_summary: dict[str, object] = field(default_factory=dict)
+    output_summary: dict[str, object] = field(default_factory=dict)
+    error_summary: str | None = None
+
+
+@dataclass(frozen=True)
 class PdfParseReport:
     source: str
     pages_total: int
@@ -147,6 +160,7 @@ class ArticleResult:
     rerank_summary: RerankSummary | None = None
     agentic_loop_summary: AgenticLoopSummary | None = None
     judge_summary: JudgeSummary | None = None
+    tool_calls: list[ToolCallSummary] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -191,3 +205,4 @@ class RunRecord:
     rerank_summary: RerankSummary | None = None
     agentic_loop_summary: AgenticLoopSummary | None = None
     judge_summary: JudgeSummary | None = None
+    tool_calls: list[ToolCallSummary] = field(default_factory=list)

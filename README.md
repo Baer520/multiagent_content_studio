@@ -2,7 +2,7 @@
 
 基于 `PRD.md` 初始化的 LangChain / LangGraph / RAG 内容创作实战项目。
 
-当前代码已完成 **Phase 1 MVP 链路**，并推进到 **Phase 2A/2B/2C/3A/3B/3C/3D/4A/4B/4C**：本地 JSON fallback 与真实 Milvus + BGE embedding 可以通过 `.env` 切换，生成侧默认保持 deterministic，可通过配置 opt-in 接入 DeepSeek/Qwen/豆包 writer，并支持本地任务持久化、`status` / `export`、metadata-only trace、PDF 解析质量报告、rules-only 质量评估闭环、opt-in BGE reranker、opt-in semantic chunking A/B 评估、RAG evaluation report、opt-in LangGraph 条件检索循环和 optional LLM Judge critic。
+当前代码已完成 **Phase 1 MVP 链路**，并推进到 **Phase 2A/2B/2C/3A/3B/3C/3D/4A/4B/4C/4D**：本地 JSON fallback 与真实 Milvus + BGE embedding 可以通过 `.env` 切换，生成侧默认保持 deterministic，可通过配置 opt-in 接入 DeepSeek/Qwen/豆包 writer，并支持本地任务持久化、`status` / `export`、metadata-only trace、PDF 解析质量报告、rules-only 质量评估闭环、opt-in BGE reranker、opt-in semantic chunking A/B 评估、RAG evaluation report、opt-in LangGraph 条件检索循环、optional LLM Judge critic 和 metadata-only MCP 工具调用记录。
 
 ## 当前能力
 
@@ -26,6 +26,7 @@
 18. 设置 `GRAPH_MODE=agentic` 后，`create` 会使用 LangGraph `StateGraph` 执行 rules-only 条件检索循环，支持补充查询、最大迭代停止和 agentic loop summary。
 19. 设置 `CRITIC_PROVIDER=deepseek` 后，质量评估会 opt-in 调用 DeepSeek Judge；默认 `CRITIC_PROVIDER=rules` 仍保持 deterministic rules-only 路径。
 20. 设置 `MODEL_PROVIDER=qwen|doubao` 后，writer 会通过 OpenAI-compatible endpoint 调用对应真实模型，失败时降级 deterministic writer。
+21. 设置 `GRAPH_MODE=agentic` 且 `MCP_TOOLS_MODE=metadata_only` 后，citation source metadata resolver 会记录工具调用摘要，并写入 status、JSON export 和 trace。
 
 ## 快速开始
 
@@ -67,6 +68,7 @@ RUNS_DIR=data/runs
 TRACE_MODE=metadata_only
 GRAPH_MODE=mvp
 MAX_RETRIEVAL_ITERATIONS=2
+MCP_TOOLS_MODE=off
 CRITIC_PROVIDER=rules
 CRITIC_MODEL_NAME=deepseek-chat
 CRITIC_MAX_RETRIES=2
@@ -125,6 +127,8 @@ Phase 4A 的 LangGraph Agentic RAG 默认关闭。`GRAPH_MODE=mvp` 保持既有�
 
 Phase 4B 的 LLM Judge Critic 默认关闭。`CRITIC_PROVIDER=rules` 会继续使用 deterministic rules-only quality report；`CRITIC_PROVIDER=deepseek` 会通过 LangChain `ChatOpenAI` 调用 `DEEPSEEK_BASE_URL` / `DEEPSEEK_API_KEY` / `CRITIC_MODEL_NAME`，要求 Judge 返回结构化 JSON 评分。调用或解析失败会按 `CRITIC_MAX_RETRIES` 重试，仍失败则降级到 rules-only，并在 `judge_summary` 中记录 fallback。`create`、`status`、JSON export 和 metadata-only trace 都只记录 provider/model/latency/retry/fallback 等 metadata，不导出 API key、完整 prompt、retrieved chunk 原文或 raw judge output。
 
+Phase 4D 的 MCP 工具边界默认关闭。`MCP_TOOLS_MODE=metadata_only` 仅在 `GRAPH_MODE=agentic` 时启用本地 `resolve_source_metadata` 工具，工具继承 LangChain `BaseTool` 并通过 `ToolRegistry` 注入 graph。工具输入只包含 citation id、chunk id、source 和 chunk metadata keys；`status`、JSON export 与 metadata-only trace 只记录工具名、耗时、chunk/source、输入/输出摘要和错误摘要，不记录 chunk 原文、prompt、API key 或 raw tool payload。
+
 ## 项目结构
 
 - `PRD.md`：产品需求、阶段规划和验收标准。
@@ -141,6 +145,7 @@ Phase 4B 的 LLM Judge Critic 默认关闭。`CRITIC_PROVIDER=rules` 会继续�
 - `src/studio/retrieval`：query planning、retriever、grader 和 reranker 边界。
 - `src/studio/agents`：writer、citation verifier、rules critic 和 optional Judge provider 等 Agent 边界。
 - `src/studio/llms`：模型路由器、deterministic fallback provider 和 OpenAI-compatible writer provider。
+- `src/studio/mcp`：本地 MCP client placeholder、LangChain BaseTool 工具和 ToolRegistry。
 - `src/studio/runs.py`：本地 JSON run store 与 Markdown export。
 - `src/studio/graph`：MVP 串行编排流程、Phase 4A LangGraph 条件检索循环和统一 critic 边界接入。
 - `src/studio/evaluation`：golden set、retrieval parity、chunking A/B 与 RAG evaluation report 工具。
@@ -234,9 +239,17 @@ Phase 4B 的 LLM Judge Critic 默认关闭。`CRITIC_PROVIDER=rules` 会继续�
 - 结构化输出解析失败或 citation evidence 不匹配时按 `MODEL_MAX_RETRIES` 重试，仍失败则降级 deterministic writer，并记录 fallback summary。
 - `create`、`status`、JSON export 和 metadata-only trace 继续只保留 provider/model/latency/retry/fallback metadata，不导出 API key、完整 prompt 或 retrieved chunk 原文。
 
+## Phase 4D 当前验收口径
+
+- `.env` 支持 `MCP_TOOLS_MODE=off|metadata_only`，默认仍为 `off`。
+- `GRAPH_MODE=mvp` 不调用工具；`GRAPH_MODE=agentic` 且 `MCP_TOOLS_MODE=metadata_only` 时调用 `resolve_source_metadata`。
+- 工具通过 LangChain `BaseTool` 和 `ToolRegistry` 接入，工具失败只记录 failed summary，不中断 `create`。
+- `ArticleResult`、run store、`status`、JSON export 和 metadata-only trace 都包含工具调用 metadata；Markdown export 不展示 raw tool output。
+- 工具调用不记录 chunk 原文、prompt、API key 或 raw payload，工具返回内容也不参与路由决策或文章改写。
+
 ## 下一步实现方向
 
-1. 在 LangGraph 路径中接入 MCP 工具调用 metadata，并保持工具结果作为不可信数据。
-2. 将 metadata-only trace 发送到真实 LangSmith，并保持不记录 chunk 原文和密钥。
-3. 为 Milvus 后端补充更完整的 collection 管理能力，包括显式 drop/reset、索引参数和错误报告。
-4. 增加更细粒度的节点级模型路由和成本预算策略。
+1. 将 metadata-only trace 发送到真实 LangSmith，并保持不记录 chunk 原文和密钥。
+2. 为 Milvus 后端补充更完整的 collection 管理能力，包括显式 drop/reset、索引参数和错误报告。
+3. 增加更细粒度的节点级模型路由和成本预算策略。
+4. 接入真实 MCP server、权限控制和工具白名单。

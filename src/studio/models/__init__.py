@@ -16,6 +16,7 @@ from studio.models.schemas import (
     RerankSummary,
     RunRecord,
     TraceEvent,
+    ToolCallSummary,
 )
 
 __all__ = [
@@ -36,4 +37,5 @@ __all__ = [
     "RerankSummary",
     "RunRecord",
     "TraceEvent",
+    "ToolCallSummary",
 ]
