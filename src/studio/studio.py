@@ -20,18 +20,26 @@ from studio.models.schemas import (
     TraceEvent,
     JudgeSummary,
     ToolCallSummary,
+    TraceDeliverySummary,
 )
 from studio.retrieval import BgeReranker, Retriever
 from studio.runs import LocalRunStore, export_run_markdown
+from studio.tracing import LangSmithTraceSink
 from studio.vectorstores import build_vector_store
 
 
 class ContentStudio:
-    def __init__(self, config: StudioConfig | None = None, tool_registry: ToolRegistry | None = None):
+    def __init__(
+        self,
+        config: StudioConfig | None = None,
+        tool_registry: ToolRegistry | None = None,
+        trace_sink: LangSmithTraceSink | None = None,
+    ):
         self.config = config or StudioConfig.default()
         self.store = build_vector_store(self.config)
         self.run_store = LocalRunStore(self.config.runs_dir or (self.config.root_dir / "data" / "runs"))
         self.tool_registry = tool_registry
+        self.trace_sink = trace_sink
 
     def ingest_documents(self, path: str | Path, collection_name: str) -> IngestReport:
         documents, pdf_reports, failed_documents = load_documents_with_report(path)
@@ -78,6 +86,12 @@ class ContentStudio:
             result=result,
             trace_mode=self.config.trace_mode,
         )
+        trace_delivery_summary = _deliver_trace_events(
+            task_id=task_id,
+            events=trace_events,
+            config=self.config,
+            trace_sink=self.trace_sink,
+        )
         result = ArticleResult(
             article=result.article,
             citations=result.citations,
@@ -95,6 +109,7 @@ class ContentStudio:
             agentic_loop_summary=result.agentic_loop_summary,
             judge_summary=result.judge_summary,
             tool_calls=result.tool_calls,
+            trace_delivery_summary=trace_delivery_summary,
         )
         self.run_store.save(
             RunRecord(
@@ -117,6 +132,7 @@ class ContentStudio:
                 agentic_loop_summary=result.agentic_loop_summary,
                 judge_summary=result.judge_summary,
                 tool_calls=result.tool_calls,
+                trace_delivery_summary=trace_delivery_summary,
             )
         )
         return result
@@ -142,6 +158,7 @@ class ContentStudio:
             "agentic_loop": _agentic_loop_summary(record.agentic_loop_summary),
             "judge": _judge_summary(record.judge_summary),
             "tools": _tools_summary(record.tool_calls),
+            "trace_delivery": _trace_delivery_summary(record.trace_delivery_summary),
             "created_at": record.created_at,
         }
 
@@ -275,6 +292,16 @@ def _build_tool_registry(config: StudioConfig, registry: ToolRegistry | None) ->
     return registry or ToolRegistry.default()
 
 
+def _deliver_trace_events(
+    task_id: str,
+    events: list[TraceEvent],
+    config: StudioConfig,
+    trace_sink: LangSmithTraceSink | None,
+) -> TraceDeliverySummary:
+    sink = trace_sink or LangSmithTraceSink.from_config(config)
+    return sink.deliver(task_id, events)
+
+
 def _rerank_summary(summary: RerankSummary | None) -> dict[str, object] | None:
     if summary is None:
         return None
@@ -320,4 +347,16 @@ def _tools_summary(tool_calls: list[ToolCallSummary]) -> dict[str, object]:
         "tool_call_count": len(tool_calls),
         "failed_count": sum(1 for call in tool_calls if call.status != "succeeded"),
         "tool_names": sorted({call.tool_name for call in tool_calls}),
+    }
+
+
+def _trace_delivery_summary(summary: TraceDeliverySummary | None) -> dict[str, object] | None:
+    if summary is None:
+        return None
+    return {
+        "status": summary.status,
+        "enabled": summary.enabled,
+        "submitted_count": summary.submitted_count,
+        "project": summary.project,
+        "error_summary": summary.error_summary,
     }

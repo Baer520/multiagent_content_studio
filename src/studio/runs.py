@@ -17,6 +17,7 @@ from studio.models import (
     RerankSummary,
     RunRecord,
     TraceEvent,
+    TraceDeliverySummary,
     AgenticLoopSummary,
     ToolCallSummary,
 )
@@ -98,6 +99,7 @@ def _sanitize_run(record: RunRecord) -> RunRecord:
         agentic_loop_summary=record.agentic_loop_summary,
         judge_summary=record.judge_summary,
         tool_calls=record.tool_calls,
+        trace_delivery_summary=record.trace_delivery_summary,
     )
 
 
@@ -122,6 +124,7 @@ def _run_from_dict(data: dict[str, object]) -> RunRecord:
         agentic_loop_summary=_agentic_loop_summary_from_dict(data.get("agentic_loop_summary")),
         judge_summary=_judge_summary_from_dict(data.get("judge_summary")),
         tool_calls=[ToolCallSummary(**item) for item in data.get("tool_calls", [])],
+        trace_delivery_summary=_trace_delivery_summary_from_dict(data.get("trace_delivery_summary")),
     )
 
 
@@ -196,5 +199,17 @@ def _judge_summary_from_dict(data: object) -> JudgeSummary | None:
         latency_ms=int(data.get("latency_ms", 0)),
         retry_count=int(data.get("retry_count", 0)),
         fallback_used=bool(data.get("fallback_used", False)),
+        error_summary=data.get("error_summary"),
+    )
+
+
+def _trace_delivery_summary_from_dict(data: object) -> TraceDeliverySummary | None:
+    if not isinstance(data, dict):
+        return None
+    return TraceDeliverySummary(
+        status=str(data["status"]),
+        enabled=bool(data.get("enabled", False)),
+        submitted_count=int(data.get("submitted_count", 0)),
+        project=data.get("project"),
         error_summary=data.get("error_summary"),
     )

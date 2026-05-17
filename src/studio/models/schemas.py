@@ -111,6 +111,15 @@ class ToolCallSummary:
 
 
 @dataclass(frozen=True)
+class TraceDeliverySummary:
+    status: str
+    enabled: bool = False
+    submitted_count: int = 0
+    project: str | None = None
+    error_summary: str | None = None
+
+
+@dataclass(frozen=True)
 class PdfParseReport:
     source: str
     pages_total: int
@@ -161,6 +170,7 @@ class ArticleResult:
     agentic_loop_summary: AgenticLoopSummary | None = None
     judge_summary: JudgeSummary | None = None
     tool_calls: list[ToolCallSummary] = field(default_factory=list)
+    trace_delivery_summary: TraceDeliverySummary | None = None
 
 
 @dataclass(frozen=True)
@@ -206,3 +216,4 @@ class RunRecord:
     agentic_loop_summary: AgenticLoopSummary | None = None
     judge_summary: JudgeSummary | None = None
     tool_calls: list[ToolCallSummary] = field(default_factory=list)
+    trace_delivery_summary: TraceDeliverySummary | None = None
