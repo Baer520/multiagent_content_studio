@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from studio.evaluation.golden import GoldenCaseResult, run_golden_set
+from studio.models import EvaluationDeliverySummary
 
 if TYPE_CHECKING:
     from studio.studio import ContentStudio
@@ -35,6 +36,7 @@ class EvaluationReport:
     failures: list[str] = field(default_factory=list)
     recommendations: list[str] = field(default_factory=list)
     case_results: list[EvaluationCaseResult] = field(default_factory=list)
+    evaluation_delivery_summary: EvaluationDeliverySummary | None = None
 
     @property
     def passed(self) -> bool:
@@ -56,7 +58,7 @@ def run_evaluation_report(
     case_results = [_case_result(case) for case in golden_report.case_results]
     average_coverage = _average([case.coverage_score for case in case_results])
     average_citation_accuracy = _average([case.citation_accuracy for case in case_results])
-    return EvaluationReport(
+    report = EvaluationReport(
         collection_name=collection_name,
         golden_set_path=golden_path.as_posix(),
         total_cases=golden_report.total_cases,
@@ -71,6 +73,26 @@ def run_evaluation_report(
         ),
         case_results=case_results,
     )
+    deliver = getattr(studio, "deliver_evaluation_report", None)
+    config = getattr(studio, "config", None)
+    should_deliver = getattr(studio, "evaluation_sink", None) is not None or bool(
+        getattr(config, "langsmith_evaluation", False)
+    )
+    if callable(deliver) and should_deliver:
+        summary = deliver(report)
+        report = EvaluationReport(
+            collection_name=report.collection_name,
+            golden_set_path=report.golden_set_path,
+            total_cases=report.total_cases,
+            passed_cases=report.passed_cases,
+            average_coverage=report.average_coverage,
+            average_citation_accuracy=report.average_citation_accuracy,
+            failures=report.failures,
+            recommendations=report.recommendations,
+            case_results=report.case_results,
+            evaluation_delivery_summary=summary,
+        )
+    return report
 
 
 def _case_result(case: GoldenCaseResult) -> EvaluationCaseResult:

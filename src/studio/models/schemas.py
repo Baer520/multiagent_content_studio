@@ -120,6 +120,16 @@ class TraceDeliverySummary:
 
 
 @dataclass(frozen=True)
+class EvaluationDeliverySummary:
+    status: str
+    enabled: bool = False
+    submitted_count: int = 0
+    dataset_name: str | None = None
+    project: str | None = None
+    error_summary: str | None = None
+
+
+@dataclass(frozen=True)
 class NodeRouteSummary:
     node: str
     provider: str
