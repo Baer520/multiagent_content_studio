@@ -1,24 +1,31 @@
-# Changelog
+# 变更日志
 
-## 0.2.0 - Phase 5 Demo Readiness
+## 0.3.0 - 个人作品集 Web Demo
 
-This release promotes the project from staged RAG feature work to an internal-alpha demo baseline.
+本版本把项目从 CLI/internal-alpha 演示推进到“GitHub 作品集 + FastAPI Web Demo”形态，方便面试官或评审快速理解、运行和体验主链路。
 
-### Added
+### 新增
 
-- Configuration `doctor` command for release and real-service readiness checks.
-- Local deterministic `demo` command for end-to-end validation: ingest, create, status, export, and evaluate.
-- `release-info` command that reports release version, default safe modes, verification commands, and release documentation.
-- Real-service acceptance guide for local demo, Milvus/BGE smoke, LangSmith evaluation, optional model providers, and MCP metadata tools.
-- Release checklist for repeatable merge, verification, tagging, and handoff.
+- FastAPI Web Demo：提供 `/api/health`、`/api/doctor`、`/api/demo`、`/api/ingest`、`/api/create`、`/api/status/{task_id}`、`/api/export/{task_id}` 和 `/api/evaluate`。
+- 静态 dashboard：首页可触发 `release-info`、`doctor` 和 `/api/demo`。
+- 中文作品集文档：`docs/portfolio_story.md` 和 `docs/demo_script.md`。
+- 作品集示例数据：`examples/portfolio_docs/` 和 `examples/portfolio_golden_set.yaml`。
+- `web` 可选依赖组，包含 `fastapi` 和 `uvicorn`。
 
-### Changed
+### 变更
 
-- Package version bumped to `0.2.0`.
-- README now documents Phase 5 demo readiness and release-stage entrypoints.
+- 包版本升级到 `0.3.0`。
+- README 增加作品集展示入口、Web Demo 命令和核心演示路径。
+- `dev` 依赖包含 FastAPI 测试所需依赖，确保默认测试命令可直接覆盖 Web API。
 
-### Verification
+### 验证
 
 - `.venv\Scripts\ruff.exe check src tests`
 - `.venv\Scripts\python.exe -m unittest discover -s tests`
 - `$env:UV_CACHE_DIR='.uv-cache'; uv lock --check`
+
+## 0.2.0 - 内部 Alpha 发布收口
+
+- 新增 `doctor`、`demo` 和 `release-info` 命令。
+- 新增真实服务验收指南和中文发布检查清单。
+- 建立内部 Alpha 发布验收路径。

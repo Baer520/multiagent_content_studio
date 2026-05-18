@@ -1,0 +1,17 @@
+cases:
+  - id: agentic_rag_workflow
+    question: "Agentic RAG 内容工作流包含哪些关键环节？"
+    expected_sources:
+      - agentic_rag.md
+    must_include_terms:
+      - citation
+      - evaluation
+      - deterministic
+  - id: safety_boundary
+    question: "metadata-only 安全边界避免导出哪些敏感内容？"
+    expected_sources:
+      - evaluation_and_safety.md
+    must_include_terms:
+      - API key
+      - prompt
+      - chunk

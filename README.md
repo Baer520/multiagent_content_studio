@@ -4,6 +4,22 @@
 
 当前代码已完成 **Phase 1 MVP 链路**，并推进到 **Phase 2A/2B/2C/3A/3B/3C/3D/4A/4B/4C/4D/4E/4F/4G/4H/4I/5**：本地 JSON fallback 与真实 Milvus + BGE embedding 可以通过 `.env` 切换，生成侧默认保持 deterministic，可通过配置 opt-in 接入 DeepSeek/Qwen/豆包 writer，并支持本地任务持久化、`status` / `export`、metadata-only trace、PDF 解析质量报告、rules-only 质量评估闭环、opt-in BGE reranker、opt-in semantic chunking A/B 评估、RAG evaluation report、opt-in LangGraph 条件检索循环、optional LLM Judge critic、metadata-only MCP 工具调用记录、可配置 LangSmith trace / evaluation 发送、显式 collection 管理、节点级模型路由 metadata、MCP 工具权限白名单和本地一键 demo 验收。
 
+## 作品集展示入口
+
+这是一个面向个人作品集展示的 Agentic RAG 工程项目。它展示的重点不是“调一次大模型生成文章”，而是完整 AI 应用链路：文档接入、PDF metadata、向量检索、citation 校验、质量评分、golden set evaluation、metadata-only trace、provider fallback、配置诊断和 Web 演示。
+
+推荐面试/答辩演示顺序：
+
+```powershell
+.venv\Scripts\python.exe -m studio.main release-info
+.venv\Scripts\python.exe -m studio.main doctor
+.venv\Scripts\python.exe -m studio.main demo --path examples/portfolio_docs --golden-set examples/portfolio_golden_set.yaml --collection portfolio_demo --topic "Agentic RAG 内容工作流"
+.venv\Scripts\python.exe -m studio.main evaluate --golden-set examples/portfolio_golden_set.yaml --collection portfolio_demo
+.venv\Scripts\python.exe -m studio.web.main
+```
+
+Web Demo 启动后访问 `http://127.0.0.1:8000`。页面默认走 local deterministic 路径，不需要 API key，也不依赖真实 Milvus；真实 Milvus、DeepSeek/Qwen/豆包、LangSmith 和 MCP server 都保留为 `.env` opt-in 高级演示。项目讲解稿见 `docs/portfolio_story.md`，5-8 分钟演示脚本见 `docs/demo_script.md`。
+
 ## 当前能力
 
 1. 使用 LangChain document loaders 加载本地 Markdown / TXT / PDF 文档。
@@ -34,6 +50,7 @@
 26. 设置 `LANGSMITH_EVALUATION=true` 且配置 `LANGSMITH_API_KEY` 后，`evaluate` 会把 metadata-only case 结果发送到 LangSmith dataset。
 27. 使用 `demo` 命令运行本地 deterministic 端到端验收：ingest、create、status、export 和 evaluation 会汇总为一个 JSON demo report。
 28. 使用 `doctor` 命令做配置诊断，提前发现 Milvus、真实模型、LangSmith 或 MCP server 已启用但缺少关键配置的问题。
+29. 使用 `python -m studio.web.main` 启动 FastAPI Web Demo，通过浏览器体验 release-info、doctor 和 `/api/demo`。
 
 ## 快速开始
 
@@ -41,6 +58,7 @@
 
 ```powershell
 uv sync --extra dev
+uv sync --extra web
 ```
 
 如果本机默认 `uv` 缓存目录受限，可以临时使用项目内缓存：
@@ -106,6 +124,7 @@ $env:PYTHONPATH='src'
 .venv\Scripts\python.exe -m studio.main release-info
 .venv\Scripts\python.exe -m studio.main doctor
 .venv\Scripts\python.exe -m studio.main demo --path examples/docs --golden-set examples/golden_set.yaml --collection demo_notes --topic "LangGraph Agentic RAG"
+.venv\Scripts\python.exe -m studio.web.main
 .venv\Scripts\python.exe -m studio.main ingest --path examples/docs --collection langgraph_notes
 .venv\Scripts\python.exe -m studio.main collections
 .venv\Scripts\python.exe -m studio.main smoke-milvus
@@ -173,16 +192,21 @@ Phase 4I 的 LangSmith evaluation 发送默认关闭。`TRACE_MODE=metadata_only
 - `AGENT.md`：Agent 职责、状态模型、工具边界和开发规范。
 - `CHANGELOG.md`：版本发布摘要和验证记录。
 - `docs/architecture.md`：LangChain / LangGraph 框架边界、Phase 1 临时实现和后续迁移方向。
+- `docs/portfolio_story.md`：作品集项目说明，覆盖背景、技术选型、工程亮点和后续扩展。
+- `docs/demo_script.md`：面试/答辩演示脚本，覆盖 `doctor`、`release-info`、`demo`、`evaluate` 和 Web Demo。
 - `docs/release_checklist.md`：合并、验证、demo、真实服务验收和交付检查清单。
 - `docs/real_service_acceptance.md`：本地 demo、真实 Milvus/BGE、LangSmith evaluation 和可选 Provider 的手动验收指南。
 - `config/models.yaml`：国内模型优先的路由策略配置草稿。
 - `config/rag.yaml`：RAG 参数配置草稿。
 - `examples/docs`：Phase 1 示例文档。
 - `examples/golden_set.yaml`：最小 golden set 回归样例。
+- `examples/portfolio_docs`：作品集演示文档。
+- `examples/portfolio_golden_set.yaml`：作品集演示评估集。
 - `src/studio/config.py`：`.env` / 环境变量配置读取，包括 Milvus、embedding 和后续模型 Provider 配置。
 - `src/studio/demo.py`：本地 deterministic 一键 demo，串联 ingest、create、status、export 和 evaluation。
 - `src/studio/doctor.py`：配置诊断报告，用于发布前和真实服务接入前检查启用项是否配置完整。
 - `src/studio/release.py`：发布信息摘要，用于 `release-info` CLI 和交付核对。
+- `src/studio/web`：FastAPI Web Demo，提供 API 和静态 dashboard。
 - `src/studio/embeddings.py`：BGE embedding adapter，基于 LangChain HuggingFace integration。
 - `src/studio/ingestion`：基于 LangChain document loaders、`Document` 和 text splitter 的文档加载与切分。
 - `src/studio/vectorstores`：向量库 adapter 边界，包括本地 JSON fallback、Milvus adapter 和配置化 store factory。
