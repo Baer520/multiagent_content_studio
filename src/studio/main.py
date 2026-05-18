@@ -6,6 +6,7 @@ import json
 from studio.config import StudioConfig
 from studio.demo import run_local_demo
 from studio.evaluation import compare_chunking_strategies, run_evaluation_report
+from studio.release import build_release_info
 from studio.smoke import run_milvus_smoke
 from studio.studio import ContentStudio
 
@@ -63,6 +64,8 @@ def main() -> None:
     demo_parser.add_argument("--collection", default="demo_notes")
     demo_parser.add_argument("--topic", default="LangGraph Agentic RAG")
 
+    subparsers.add_parser("release-info")
+
     args = parser.parse_args()
     config = StudioConfig.default()
     if args.command == "ingest":
@@ -113,6 +116,8 @@ def main() -> None:
             )
         except FileNotFoundError as exc:
             parser.error(str(exc))
+    elif args.command == "release-info":
+        result = build_release_info()
     else:
         studio = ContentStudio(config)
         if args.command == "collections":
