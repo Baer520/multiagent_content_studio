@@ -4,6 +4,7 @@ import argparse
 import json
 
 from studio.config import StudioConfig
+from studio.demo import run_local_demo
 from studio.evaluation import compare_chunking_strategies, run_evaluation_report
 from studio.smoke import run_milvus_smoke
 from studio.studio import ContentStudio
@@ -56,6 +57,12 @@ def main() -> None:
     evaluate_chunking_parser.add_argument("--golden-set", required=True)
     evaluate_chunking_parser.add_argument("--collection-prefix", required=True)
 
+    demo_parser = subparsers.add_parser("demo")
+    demo_parser.add_argument("--path", default="examples/docs")
+    demo_parser.add_argument("--golden-set", default="examples/golden_set.yaml")
+    demo_parser.add_argument("--collection", default="demo_notes")
+    demo_parser.add_argument("--topic", default="LangGraph Agentic RAG")
+
     args = parser.parse_args()
     config = StudioConfig.default()
     if args.command == "ingest":
@@ -92,6 +99,17 @@ def main() -> None:
                 documents_path=args.path,
                 golden_set_path=args.golden_set,
                 collection_prefix=args.collection_prefix,
+            )
+        except FileNotFoundError as exc:
+            parser.error(str(exc))
+    elif args.command == "demo":
+        try:
+            result = run_local_demo(
+                root_dir=config.root_dir,
+                docs_path=args.path,
+                golden_set_path=args.golden_set,
+                collection_name=args.collection,
+                topic=args.topic,
             )
         except FileNotFoundError as exc:
             parser.error(str(exc))

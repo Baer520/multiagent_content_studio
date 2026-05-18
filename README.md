@@ -2,7 +2,7 @@
 
 基于 `PRD.md` 初始化的 LangChain / LangGraph / RAG 内容创作实战项目。
 
-当前代码已完成 **Phase 1 MVP 链路**，并推进到 **Phase 2A/2B/2C/3A/3B/3C/3D/4A/4B/4C/4D/4E/4F/4G/4H/4I**：本地 JSON fallback 与真实 Milvus + BGE embedding 可以通过 `.env` 切换，生成侧默认保持 deterministic，可通过配置 opt-in 接入 DeepSeek/Qwen/豆包 writer，并支持本地任务持久化、`status` / `export`、metadata-only trace、PDF 解析质量报告、rules-only 质量评估闭环、opt-in BGE reranker、opt-in semantic chunking A/B 评估、RAG evaluation report、opt-in LangGraph 条件检索循环、optional LLM Judge critic、metadata-only MCP 工具调用记录、可配置 LangSmith trace / evaluation 发送、显式 collection 管理、节点级模型路由 metadata 和 MCP 工具权限白名单。
+当前代码已完成 **Phase 1 MVP 链路**，并推进到 **Phase 2A/2B/2C/3A/3B/3C/3D/4A/4B/4C/4D/4E/4F/4G/4H/4I/5**：本地 JSON fallback 与真实 Milvus + BGE embedding 可以通过 `.env` 切换，生成侧默认保持 deterministic，可通过配置 opt-in 接入 DeepSeek/Qwen/豆包 writer，并支持本地任务持久化、`status` / `export`、metadata-only trace、PDF 解析质量报告、rules-only 质量评估闭环、opt-in BGE reranker、opt-in semantic chunking A/B 评估、RAG evaluation report、opt-in LangGraph 条件检索循环、optional LLM Judge critic、metadata-only MCP 工具调用记录、可配置 LangSmith trace / evaluation 发送、显式 collection 管理、节点级模型路由 metadata、MCP 工具权限白名单和本地一键 demo 验收。
 
 ## 当前能力
 
@@ -32,6 +32,7 @@
 24. 设置 `MODEL_ROUTING_MODE=node` 后，`create` 会读取 `config/models.yaml` 的节点级模型策略，并在结果中记录 routing/budget summary。
 25. 设置 `MCP_TOOLS_MODE=server_metadata_only` 后，可通过 `MCP_SERVER_URL` 调用真实 MCP server adapter，并用 `MCP_ALLOWED_TOOLS` 做白名单控制。
 26. 设置 `LANGSMITH_EVALUATION=true` 且配置 `LANGSMITH_API_KEY` 后，`evaluate` 会把 metadata-only case 结果发送到 LangSmith dataset。
+27. 使用 `demo` 命令运行本地 deterministic 端到端验收：ingest、create、status、export 和 evaluation 会汇总为一个 JSON demo report。
 
 ## 快速开始
 
@@ -101,6 +102,7 @@ RERANKER_CANDIDATE_MULTIPLIER=3
 $env:PYTHONPATH='src'
 
 .venv\Scripts\python.exe -m unittest discover -s tests
+.venv\Scripts\python.exe -m studio.main demo --path examples/docs --golden-set examples/golden_set.yaml --collection demo_notes --topic "LangGraph Agentic RAG"
 .venv\Scripts\python.exe -m studio.main ingest --path examples/docs --collection langgraph_notes
 .venv\Scripts\python.exe -m studio.main collections
 .venv\Scripts\python.exe -m studio.main smoke-milvus
@@ -115,6 +117,8 @@ $env:PYTHONPATH='src'
 ```
 
 如果使用 `VECTOR_STORE_BACKEND=local`，本地索引运行产物会写入 `data/indexes/`。该目录用于开发运行，不应提交生成的 JSON 索引文件。
+
+`demo` 命令会强制走本地 JSON backend、deterministic writer、rules critic 和 MVP graph，用于快速确认主链路可用。输出包含 collection、topic、task_id、ingest 摘要、status 摘要、Markdown/JSON export 可用性和 evaluation 摘要；不包含 retrieved chunk 原文、prompt、API key 或完整文章正文。真实 Milvus、BGE reranker、LangSmith evaluation 和 MCP server 的手动验收步骤见 `docs/real_service_acceptance.md`。
 
 如果使用 `VECTOR_STORE_BACKEND=milvus`，`ingest` 会将 chunks 和 embeddings 写入 `.env` 中的 `MILVUS_URI`；`create` 会从 Milvus 检索 chunks 并继续走当前 deterministic writer 与 citation verifier。
 
@@ -161,11 +165,13 @@ Phase 4I 的 LangSmith evaluation 发送默认关闭。`TRACE_MODE=metadata_only
 - `PRD.md`：产品需求、阶段规划和验收标准。
 - `AGENT.md`：Agent 职责、状态模型、工具边界和开发规范。
 - `docs/architecture.md`：LangChain / LangGraph 框架边界、Phase 1 临时实现和后续迁移方向。
+- `docs/real_service_acceptance.md`：本地 demo、真实 Milvus/BGE、LangSmith evaluation 和可选 Provider 的手动验收指南。
 - `config/models.yaml`：国内模型优先的路由策略配置草稿。
 - `config/rag.yaml`：RAG 参数配置草稿。
 - `examples/docs`：Phase 1 示例文档。
 - `examples/golden_set.yaml`：最小 golden set 回归样例。
 - `src/studio/config.py`：`.env` / 环境变量配置读取，包括 Milvus、embedding 和后续模型 Provider 配置。
+- `src/studio/demo.py`：本地 deterministic 一键 demo，串联 ingest、create、status、export 和 evaluation。
 - `src/studio/embeddings.py`：BGE embedding adapter，基于 LangChain HuggingFace integration。
 - `src/studio/ingestion`：基于 LangChain document loaders、`Document` 和 text splitter 的文档加载与切分。
 - `src/studio/vectorstores`：向量库 adapter 边界，包括本地 JSON fallback、Milvus adapter 和配置化 store factory。
@@ -315,6 +321,13 @@ Phase 4I 的 LangSmith evaluation 发送默认关闭。`TRACE_MODE=metadata_only
 - LangSmith dataset/example payload 不包含 API key、prompt、article、citation evidence 或 retrieved chunk 原文。
 - `evaluate` JSON report 包含 `evaluation_delivery_summary`，记录 submitted/skipped/failed 状态和 submitted case 数。
 
+## Phase 5 当前验收口径
+
+- `demo` 命令可以在不依赖真实模型和外部服务的情况下完成 ingest -> create -> status -> export -> evaluate 的端到端 smoke。
+- demo 输出只返回摘要字段：collection、topic、task_id、ingest/status/export/evaluation summary，不泄露 chunk 原文、prompt、API key 或完整生成正文。
+- `docs/real_service_acceptance.md` 覆盖本地 demo、Milvus/BGE smoke、真实 collection 工作流、LangSmith evaluation 和可选真实 Provider 的手动验收路径。
+- Phase 5 不改变默认生产行为；`MODEL_PROVIDER=local`、`CRITIC_PROVIDER=rules`、`GRAPH_MODE=mvp`、`MCP_TOOLS_MODE=off` 仍是稳定默认值。
+
 ## 下一步实现方向
 
-1. 做最终演示收尾：一键 smoke/demo、真实服务验收指南和分支清理。
+1. 收尾可选项：打 tag / PR、补真实服务演示录屏、增加 UI 或运维仪表盘。
