@@ -33,6 +33,7 @@
 25. 设置 `MCP_TOOLS_MODE=server_metadata_only` 后，可通过 `MCP_SERVER_URL` 调用真实 MCP server adapter，并用 `MCP_ALLOWED_TOOLS` 做白名单控制。
 26. 设置 `LANGSMITH_EVALUATION=true` 且配置 `LANGSMITH_API_KEY` 后，`evaluate` 会把 metadata-only case 结果发送到 LangSmith dataset。
 27. 使用 `demo` 命令运行本地 deterministic 端到端验收：ingest、create、status、export 和 evaluation 会汇总为一个 JSON demo report。
+28. 使用 `doctor` 命令做配置诊断，提前发现 Milvus、真实模型、LangSmith 或 MCP server 已启用但缺少关键配置的问题。
 
 ## 快速开始
 
@@ -103,6 +104,7 @@ $env:PYTHONPATH='src'
 
 .venv\Scripts\python.exe -m unittest discover -s tests
 .venv\Scripts\python.exe -m studio.main release-info
+.venv\Scripts\python.exe -m studio.main doctor
 .venv\Scripts\python.exe -m studio.main demo --path examples/docs --golden-set examples/golden_set.yaml --collection demo_notes --topic "LangGraph Agentic RAG"
 .venv\Scripts\python.exe -m studio.main ingest --path examples/docs --collection langgraph_notes
 .venv\Scripts\python.exe -m studio.main collections
@@ -122,6 +124,8 @@ $env:PYTHONPATH='src'
 `demo` 命令会强制走本地 JSON backend、deterministic writer、rules critic 和 MVP graph，用于快速确认主链路可用。输出包含 collection、topic、task_id、ingest 摘要、status 摘要、Markdown/JSON export 可用性和 evaluation 摘要；不包含 retrieved chunk 原文、prompt、API key 或完整文章正文。真实 Milvus、BGE reranker、LangSmith evaluation 和 MCP server 的手动验收步骤见 `docs/real_service_acceptance.md`。
 
 `release-info` 命令会返回当前版本、内部发布状态、默认安全模式、核心验证命令和发布文档入口，用于合并发布前后的快速核对。
+
+`doctor` 命令会读取 `.env` / 环境变量并输出 JSON 配置诊断报告。默认本地 deterministic 配置应返回 `status="ok"`；如果启用了 Milvus、真实 writer/Judge、LangSmith 或 server-backed MCP 但缺少 URI、API key、embedding 维度等关键配置，会返回 `status="error"` 和对应 finding code。诊断报告不输出 API key、完整 prompt 或 chunk 原文。
 
 如果使用 `VECTOR_STORE_BACKEND=milvus`，`ingest` 会将 chunks 和 embeddings 写入 `.env` 中的 `MILVUS_URI`；`create` 会从 Milvus 检索 chunks 并继续走当前 deterministic writer 与 citation verifier。
 
@@ -177,6 +181,7 @@ Phase 4I 的 LangSmith evaluation 发送默认关闭。`TRACE_MODE=metadata_only
 - `examples/golden_set.yaml`：最小 golden set 回归样例。
 - `src/studio/config.py`：`.env` / 环境变量配置读取，包括 Milvus、embedding 和后续模型 Provider 配置。
 - `src/studio/demo.py`：本地 deterministic 一键 demo，串联 ingest、create、status、export 和 evaluation。
+- `src/studio/doctor.py`：配置诊断报告，用于发布前和真实服务接入前检查启用项是否配置完整。
 - `src/studio/release.py`：发布信息摘要，用于 `release-info` CLI 和交付核对。
 - `src/studio/embeddings.py`：BGE embedding adapter，基于 LangChain HuggingFace integration。
 - `src/studio/ingestion`：基于 LangChain document loaders、`Document` 和 text splitter 的文档加载与切分。
@@ -331,6 +336,7 @@ Phase 4I 的 LangSmith evaluation 发送默认关闭。`TRACE_MODE=metadata_only
 
 - `demo` 命令可以在不依赖真实模型和外部服务的情况下完成 ingest -> create -> status -> export -> evaluate 的端到端 smoke。
 - `release-info` 命令返回当前版本、发布状态、默认模式、验证命令和发布文档入口。
+- `doctor` 命令返回配置诊断报告，帮助在运行真实服务前发现缺失的 Milvus、embedding、模型、LangSmith 或 MCP 配置。
 - demo 输出只返回摘要字段：collection、topic、task_id、ingest/status/export/evaluation summary，不泄露 chunk 原文、prompt、API key 或完整生成正文。
 - `docs/real_service_acceptance.md` 覆盖本地 demo、Milvus/BGE smoke、真实 collection 工作流、LangSmith evaluation 和可选真实 Provider 的手动验收路径。
 - `docs/release_checklist.md` 和 `CHANGELOG.md` 固化内部发布交付步骤和版本记录。

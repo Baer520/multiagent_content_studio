@@ -5,6 +5,7 @@ import json
 
 from studio.config import StudioConfig
 from studio.demo import run_local_demo
+from studio.doctor import build_doctor_report
 from studio.evaluation import compare_chunking_strategies, run_evaluation_report
 from studio.release import build_release_info
 from studio.smoke import run_milvus_smoke
@@ -65,6 +66,7 @@ def main() -> None:
     demo_parser.add_argument("--topic", default="LangGraph Agentic RAG")
 
     subparsers.add_parser("release-info")
+    subparsers.add_parser("doctor")
 
     args = parser.parse_args()
     config = StudioConfig.default()
@@ -118,6 +120,8 @@ def main() -> None:
             parser.error(str(exc))
     elif args.command == "release-info":
         result = build_release_info()
+    elif args.command == "doctor":
+        result = build_doctor_report(config)
     else:
         studio = ContentStudio(config)
         if args.command == "collections":

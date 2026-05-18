@@ -6,6 +6,7 @@ This release promotes the project from staged RAG feature work to an internal-al
 
 ### Added
 
+- Configuration `doctor` command for release and real-service readiness checks.
 - Local deterministic `demo` command for end-to-end validation: ingest, create, status, export, and evaluate.
 - `release-info` command that reports release version, default safe modes, verification commands, and release documentation.
 - Real-service acceptance guide for local demo, Milvus/BGE smoke, LangSmith evaluation, optional model providers, and MCP metadata tools.
