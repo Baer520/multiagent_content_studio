@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import asdict
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 import socket
 import sys
 from typing import Literal
+from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.responses import HTMLResponse, PlainTextResponse
 from pydantic import BaseModel
 
@@ -18,6 +20,9 @@ from studio.doctor import build_doctor_report
 from studio.evaluation import run_evaluation_report
 from studio.release import build_release_info
 from studio.studio import ContentStudio
+
+
+UPLOAD_SUFFIXES = {".md", ".txt", ".pdf"}
 
 
 class DemoRequest(BaseModel):
@@ -42,9 +47,50 @@ class EvaluateRequest(BaseModel):
     collection: str
 
 
+@dataclass
+class WebJob:
+    job_id: str
+    action: str
+    status: str
+    created_at: str
+    payload: dict[str, object]
+    result: dict[str, object] | None = None
+    error_summary: str | None = None
+
+    def to_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+
+@dataclass
+class WebJobQueue:
+    jobs: dict[str, WebJob] = field(default_factory=dict)
+
+    def submit(self, action: str, payload: dict[str, object], runner) -> WebJob:
+        job = WebJob(
+            job_id=f"job_{uuid4().hex}",
+            action=action,
+            status="queued",
+            created_at=datetime.now(UTC).isoformat(),
+            payload=dict(payload),
+        )
+        self.jobs[job.job_id] = job
+        job.status = "running"
+        try:
+            job.result = runner()
+            job.status = "succeeded"
+        except Exception as exc:  # noqa: BLE001 - web queue should capture safe failures.
+            job.status = "failed"
+            job.error_summary = _safe_error(exc)
+        return job
+
+    def get(self, job_id: str) -> WebJob | None:
+        return self.jobs.get(job_id)
+
+
 def create_app(root_dir: str | Path | None = None) -> FastAPI:
     root = Path(root_dir) if root_dir is not None else Path.cwd()
     app = FastAPI(title="MultiAgent Content Studio Portfolio Demo", version=__version__)
+    app.state.job_queue = WebJobQueue()
 
     def config() -> StudioConfig:
         return StudioConfig(
@@ -105,6 +151,62 @@ def create_app(root_dir: str | Path | None = None) -> FastAPI:
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=_safe_error(exc)) from exc
 
+    @app.post("/api/upload")
+    async def upload(files: list[UploadFile] = File(...)) -> dict[str, object]:
+        upload_dir = root / "data" / "uploads" / f"upload_{uuid4().hex}"
+        upload_dir.mkdir(parents=True, exist_ok=True)
+        accepted: list[str] = []
+        rejected: list[str] = []
+        for item in files:
+            filename = _safe_filename(item.filename or "uploaded")
+            suffix = Path(filename).suffix.lower()
+            if suffix not in UPLOAD_SUFFIXES:
+                rejected.append(filename)
+                continue
+            target = upload_dir / filename
+            target.write_bytes(await item.read())
+            accepted.append(filename)
+        return {
+            "upload_id": upload_dir.name,
+            "path": upload_dir.as_posix(),
+            "accepted_files": accepted,
+            "rejected_files": rejected,
+        }
+
+    @app.post("/api/jobs/ingest")
+    def queued_ingest(request: IngestRequest) -> dict[str, object]:
+        job = app.state.job_queue.submit(
+            "ingest",
+            request.model_dump(),
+            lambda: asdict(studio().ingest_documents(request.path, request.collection)),
+        )
+        return job.to_dict()
+
+    @app.post("/api/jobs/create")
+    def queued_create(request: CreateRequest) -> dict[str, object]:
+        job = app.state.job_queue.submit(
+            "create",
+            request.model_dump(),
+            lambda: asdict(studio().create_article(request.topic, request.collection)),
+        )
+        return job.to_dict()
+
+    @app.post("/api/jobs/evaluate")
+    def queued_evaluate(request: EvaluateRequest) -> dict[str, object]:
+        job = app.state.job_queue.submit(
+            "evaluate",
+            request.model_dump(),
+            lambda: run_evaluation_report(studio(), request.golden_set, request.collection).to_dict(),
+        )
+        return job.to_dict()
+
+    @app.get("/api/jobs/{job_id}")
+    def job_status(job_id: str) -> dict[str, object]:
+        job = app.state.job_queue.get(job_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="Job not found")
+        return job.to_dict()
+
     @app.post("/api/create")
     def create(request: CreateRequest) -> dict[str, object]:
         try:
@@ -150,6 +252,12 @@ def _safe_error(exc: Exception) -> str:
     if ":" in message:
         return message.split(":", 1)[0]
     return message
+
+
+def _safe_filename(filename: str) -> str:
+    name = Path(filename).name
+    safe = "".join(char if char.isalnum() or char in "._-" else "_" for char in name)
+    return safe or "uploaded.txt"
 
 
 def _dashboard_html() -> str:
@@ -200,13 +308,16 @@ def _dashboard_html() -> str:
       </div>
       <div class="card workflow">
         <h2>作品集工作流</h2>
+        <label>Upload Docs<input id="uploadFiles" type="file" multiple accept=".md,.txt,.pdf"></label>
         <label>Docs Path<input id="docs" value="examples/portfolio_docs"></label>
         <label>Golden Set<input id="golden" value="examples/portfolio_golden_set.yaml"></label>
         <label>Collection<input id="collection" value="portfolio_demo"></label>
         <label>Topic<input id="topic" value="Agentic RAG 内容工作流"></label>
         <div class="actions">
+          <button class="secondary" onclick="uploadDocs()">Upload</button>
           <button onclick="runDemo()">一键 /api/demo</button>
           <button class="secondary" onclick="runIngest()">Ingest</button>
+          <button class="secondary" onclick="runQueuedIngest()">Queue Ingest</button>
           <button class="secondary" onclick="runCreate()">Create</button>
           <button class="ghost" onclick="runEvaluate()">Evaluate</button>
         </div>
@@ -220,6 +331,7 @@ def _dashboard_html() -> str:
     </section>
     <section class="grid">
       <div class="metric"><span>Task</span><strong id="taskMetric">-</strong></div>
+      <div class="metric"><span>Job</span><strong id="jobMetric">-</strong></div>
       <div class="metric"><span>Status</span><strong id="statusMetric">-</strong></div>
       <div class="metric"><span>Quality</span><strong id="qualitySummary">-</strong></div>
       <div class="metric"><span>Evaluation</span><strong id="evaluationSummary">-</strong></div>
@@ -231,6 +343,7 @@ def _dashboard_html() -> str:
   </main>
   <script>
     let currentTaskId = '';
+    let currentJobId = '';
 
     async function callApi(path) {
       setBusy(path);
@@ -263,6 +376,38 @@ def _dashboard_html() -> str:
         })
       });
       await showResponse(response);
+    }
+
+    async function uploadDocs() {
+      const files = document.getElementById('uploadFiles').files;
+      if (!files.length) return setStatus('请先选择 .md、.txt 或 .pdf 文件。');
+      setBusy('/api/upload');
+      const form = new FormData();
+      for (const file of files) form.append('files', file);
+      const response = await fetch('/api/upload', { method: 'POST', body: form });
+      const payload = await showResponse(response);
+      if (payload && payload.path) {
+        document.getElementById('docs').value = payload.path;
+        setStatus('上传完成，Docs Path 已更新。');
+      }
+    }
+
+    async function runQueuedIngest() {
+      setBusy('/api/jobs/ingest');
+      const response = await fetch('/api/jobs/ingest', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          path: value('docs'),
+          collection: value('collection')
+        })
+      });
+      const payload = await showResponse(response);
+      if (payload && payload.job_id) {
+        currentJobId = payload.job_id;
+        document.getElementById('jobMetric').textContent = payload.job_id;
+        document.getElementById('statusMetric').textContent = payload.status || '-';
+      }
     }
 
     async function runCreate() {

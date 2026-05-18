@@ -22,6 +22,8 @@ Web Demo 启动后访问 `http://127.0.0.1:8000`。页面默认走 local determi
 
 如果 8000 端口已被占用，可以直接使用已有页面，或改用 `.venv\Scripts\python.exe -m studio.web.main --port 8001` 启动第二个实例。
 
+Web 页面支持上传 `.md`、`.txt`、`.pdf`，上传后会自动更新 `Docs Path`。可以用 `Queue Ingest` 展示任务队列，再继续点击 `Create`、`Export` 和 `Evaluate` 演示完整 RAG 工作流。部署说明见 `docs/deployment.md`，演示视频脚本见 `docs/demo_video_script.md`。
+
 ## 当前能力
 
 1. 使用 LangChain document loaders 加载本地 Markdown / TXT / PDF 文档。
@@ -196,6 +198,8 @@ Phase 4I 的 LangSmith evaluation 发送默认关闭。`TRACE_MODE=metadata_only
 - `docs/architecture.md`：LangChain / LangGraph 框架边界、Phase 1 临时实现和后续迁移方向。
 - `docs/portfolio_story.md`：作品集项目说明，覆盖背景、技术选型、工程亮点和后续扩展。
 - `docs/demo_script.md`：面试/答辩演示脚本，覆盖 `doctor`、`release-info`、`demo`、`evaluate` 和 Web Demo。
+- `docs/deployment.md`：Web Demo 本地部署、端口切换和检查脚本说明。
+- `docs/demo_video_script.md`：3-5 分钟作品集演示视频录制脚本。
 - `docs/release_checklist.md`：合并、验证、demo、真实服务验收和交付检查清单。
 - `docs/real_service_acceptance.md`：本地 demo、真实 Milvus/BGE、LangSmith evaluation 和可选 Provider 的手动验收指南。
 - `config/models.yaml`：国内模型优先的路由策略配置草稿。
@@ -209,6 +213,8 @@ Phase 4I 的 LangSmith evaluation 发送默认关闭。`TRACE_MODE=metadata_only
 - `src/studio/doctor.py`：配置诊断报告，用于发布前和真实服务接入前检查启用项是否配置完整。
 - `src/studio/release.py`：发布信息摘要，用于 `release-info` CLI 和交付核对。
 - `src/studio/web`：FastAPI Web Demo，提供 API 和静态 dashboard。
+- `scripts/run_web_demo.ps1`：本地启动 Web Demo 的 PowerShell 脚本。
+- `scripts/run_checks.ps1`：发布前检查脚本。
 - `src/studio/embeddings.py`：BGE embedding adapter，基于 LangChain HuggingFace integration。
 - `src/studio/ingestion`：基于 LangChain document loaders、`Document` 和 text splitter 的文档加载与切分。
 - `src/studio/vectorstores`：向量库 adapter 边界，包括本地 JSON fallback、Milvus adapter 和配置化 store factory。

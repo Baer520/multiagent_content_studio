@@ -45,6 +45,8 @@ def build_release_info() -> ReleaseInfo:
             "CHANGELOG.md",
             "docs/portfolio_story.md",
             "docs/demo_script.md",
+            "docs/deployment.md",
+            "docs/demo_video_script.md",
             "docs/release_checklist.md",
             "docs/real_service_acceptance.md",
         ],

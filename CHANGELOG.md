@@ -8,7 +8,10 @@
 
 - FastAPI Web Demo：提供 `/api/health`、`/api/doctor`、`/api/demo`、`/api/ingest`、`/api/create`、`/api/status/{task_id}`、`/api/export/{task_id}` 和 `/api/evaluate`。
 - 静态 dashboard：首页可触发 `release-info`、`doctor` 和 `/api/demo`。
+- Web 上传：支持 `.md`、`.txt`、`.pdf` 上传到本地 `data/uploads/`。
+- Web 任务队列：支持 queued ingest，并可通过 `/api/jobs/{job_id}` 查询任务状态。
 - 中文作品集文档：`docs/portfolio_story.md` 和 `docs/demo_script.md`。
+- 部署与演示材料：`docs/deployment.md`、`docs/demo_video_script.md`、`scripts/run_web_demo.ps1` 和 `scripts/run_checks.ps1`。
 - 作品集示例数据：`examples/portfolio_docs/` 和 `examples/portfolio_golden_set.yaml`。
 - `web` 可选依赖组，包含 `fastapi` 和 `uvicorn`。
 
