@@ -158,71 +158,209 @@ def _dashboard_html() -> str:
   <title>MultiAgent Content Studio</title>
   <style>
     :root { color-scheme: light; font-family: Inter, "Segoe UI", sans-serif; }
-    body { margin: 0; background: #f7f8fa; color: #1f2937; }
+    body { margin: 0; background: #f6f7f9; color: #18202f; }
     header { padding: 28px 32px; background: #ffffff; border-bottom: 1px solid #d9dee7; }
-    main { max-width: 1180px; margin: 0 auto; padding: 24px; display: grid; gap: 18px; }
+    main { max-width: 1200px; margin: 0 auto; padding: 24px; display: grid; gap: 18px; }
     h1 { margin: 0 0 8px; font-size: 30px; letter-spacing: 0; }
     h2 { margin: 0 0 12px; font-size: 18px; letter-spacing: 0; }
+    h3 { margin: 0 0 8px; font-size: 15px; letter-spacing: 0; }
     p { margin: 0; line-height: 1.6; color: #4b5563; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 16px; }
     .card { background: #ffffff; border: 1px solid #d9dee7; border-radius: 8px; padding: 18px; }
+    .metric { display: grid; gap: 4px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; min-height: 78px; }
+    .metric strong { font-size: 20px; color: #0f172a; overflow-wrap: anywhere; }
     button { border: 0; border-radius: 6px; background: #2563eb; color: white; padding: 10px 14px; cursor: pointer; font-weight: 600; }
     button.secondary { background: #475569; }
-    pre { min-height: 180px; white-space: pre-wrap; overflow: auto; background: #111827; color: #d1fae5; padding: 16px; border-radius: 8px; }
+    button.ghost { background: #eef2f7; color: #1f2937; }
+    pre { min-height: 260px; white-space: pre-wrap; overflow: auto; background: #111827; color: #d1fae5; padding: 16px; border-radius: 8px; }
     label { display: grid; gap: 6px; font-size: 13px; color: #374151; margin-bottom: 10px; }
     input { border: 1px solid #cbd5e1; border-radius: 6px; padding: 9px 10px; font-size: 14px; }
     .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+    .workflow { display: grid; gap: 12px; }
+    .status-line { color: #475569; font-size: 14px; min-height: 22px; }
   </style>
 </head>
 <body>
   <header>
     <h1>MultiAgent Content Studio</h1>
-    <p>面向作品集展示的 Agentic RAG 内容工作流：配置诊断、文档索引、引用生成、质量评分与评估报告。</p>
+    <p>面向作品集展示的 Agentic RAG 内容工作流：配置诊断、文档索引、引用生成、质量评分、导出与评估报告。</p>
   </header>
   <main>
     <section class="grid">
       <div class="card">
         <h2>发布与配置</h2>
-        <p>先确认版本和配置，再运行本地 deterministic demo。</p>
+        <p>先确认版本和配置，再运行本地 deterministic 演示链路。</p>
         <div class="actions">
           <button onclick="callApi('/api/release-info')">Release Info</button>
           <button class="secondary" onclick="callApi('/api/doctor')">Doctor</button>
         </div>
       </div>
-      <div class="card">
-        <h2>一键 Demo</h2>
+      <div class="card workflow">
+        <h2>作品集工作流</h2>
         <label>Docs Path<input id="docs" value="examples/portfolio_docs"></label>
         <label>Golden Set<input id="golden" value="examples/portfolio_golden_set.yaml"></label>
         <label>Collection<input id="collection" value="portfolio_demo"></label>
         <label>Topic<input id="topic" value="Agentic RAG 内容工作流"></label>
-        <button onclick="runDemo()">Run /api/demo</button>
+        <div class="actions">
+          <button onclick="runDemo()">一键 /api/demo</button>
+          <button class="secondary" onclick="runIngest()">Ingest</button>
+          <button class="secondary" onclick="runCreate()">Create</button>
+          <button class="ghost" onclick="runEvaluate()">Evaluate</button>
+        </div>
+        <div class="actions">
+          <button class="ghost" onclick="loadStatus()">Status</button>
+          <button class="ghost" onclick="loadExport('markdown')">Export Markdown</button>
+          <button class="ghost" onclick="loadExport('json')">Export JSON</button>
+        </div>
+        <p class="status-line" id="statusLine">等待操作。</p>
       </div>
+    </section>
+    <section class="grid">
+      <div class="metric"><span>Task</span><strong id="taskMetric">-</strong></div>
+      <div class="metric"><span>Status</span><strong id="statusMetric">-</strong></div>
+      <div class="metric"><span>Quality</span><strong id="qualitySummary">-</strong></div>
+      <div class="metric"><span>Evaluation</span><strong id="evaluationSummary">-</strong></div>
     </section>
     <section class="card">
       <h2>结果</h2>
-      <pre id="output">点击上方按钮查看 JSON 结果。</pre>
+      <pre id="output">点击上方按钮查看 JSON 或 Markdown 结果。</pre>
     </section>
   </main>
   <script>
+    let currentTaskId = '';
+
     async function callApi(path) {
+      setBusy(path);
       const response = await fetch(path);
-      show(await response.json());
+      await showResponse(response);
     }
+
     async function runDemo() {
+      setBusy('/api/demo');
       const response = await fetch('/api/demo', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(basePayload())
+      });
+      const payload = await showResponse(response);
+      if (payload && payload.task_id) {
+        currentTaskId = payload.task_id;
+        updateMetricsFromDemo(payload);
+      }
+    }
+
+    async function runIngest() {
+      setBusy('/api/ingest');
+      const response = await fetch('/api/ingest', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          path: document.getElementById('docs').value,
-          golden_set: document.getElementById('golden').value,
-          collection: document.getElementById('collection').value,
-          topic: document.getElementById('topic').value
+          path: value('docs'),
+          collection: value('collection')
         })
       });
-      show(await response.json());
+      await showResponse(response);
     }
-    function show(payload) {
-      document.getElementById('output').textContent = JSON.stringify(payload, null, 2);
+
+    async function runCreate() {
+      setBusy('/api/create');
+      const response = await fetch('/api/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          topic: value('topic'),
+          collection: value('collection')
+        })
+      });
+      const payload = await showResponse(response);
+      if (payload && payload.task_id) {
+        currentTaskId = payload.task_id;
+        document.getElementById('taskMetric').textContent = payload.task_id;
+        document.getElementById('statusMetric').textContent = payload.status || '-';
+      }
+    }
+
+    async function loadStatus() {
+      if (!currentTaskId) return setStatus('请先运行 demo 或 create。');
+      setBusy('/api/status/' + currentTaskId);
+      const response = await fetch('/api/status/' + currentTaskId);
+      const payload = await showResponse(response);
+      if (payload) updateMetricsFromStatus(payload);
+    }
+
+    async function loadExport(format) {
+      if (!currentTaskId) return setStatus('请先运行 demo 或 create。');
+      setBusy('/api/export/' + currentTaskId);
+      const response = await fetch('/api/export/' + currentTaskId + '?format=' + format);
+      if (format === 'markdown') {
+        const text = await response.text();
+        document.getElementById('output').textContent = text;
+        setStatus('已加载 Markdown export。');
+        return;
+      }
+      await showResponse(response);
+    }
+
+    async function runEvaluate() {
+      setBusy('/api/evaluate');
+      const response = await fetch('/api/evaluate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          golden_set: value('golden'),
+          collection: value('collection')
+        })
+      });
+      const payload = await showResponse(response);
+      if (payload) updateEvaluation(payload);
+    }
+
+    function basePayload() {
+      return {
+        path: value('docs'),
+        golden_set: value('golden'),
+        collection: value('collection'),
+        topic: value('topic')
+      };
+    }
+
+    async function showResponse(response) {
+      const contentType = response.headers.get('content-type') || '';
+      const payload = contentType.includes('application/json') ? await response.json() : await response.text();
+      document.getElementById('output').textContent = typeof payload === 'string' ? payload : JSON.stringify(payload, null, 2);
+      setStatus(response.ok ? '完成。' : '请求失败。');
+      return payload;
+    }
+
+    function updateMetricsFromDemo(payload) {
+      document.getElementById('taskMetric').textContent = payload.task_id || '-';
+      document.getElementById('statusMetric').textContent = payload.status?.status || '-';
+      document.getElementById('qualitySummary').textContent = payload.status?.quality?.overall ?? '-';
+      updateEvaluation(payload.evaluation || {});
+    }
+
+    function updateMetricsFromStatus(payload) {
+      document.getElementById('taskMetric').textContent = payload.task_id || '-';
+      document.getElementById('statusMetric').textContent = payload.status || '-';
+      document.getElementById('qualitySummary').textContent = payload.quality?.overall ?? '-';
+    }
+
+    function updateEvaluation(payload) {
+      const total = payload.total_cases ?? '-';
+      const passed = payload.passed_cases ?? '-';
+      document.getElementById('evaluationSummary').textContent = passed + '/' + total;
+    }
+
+    function value(id) {
+      return document.getElementById(id).value;
+    }
+
+    function setBusy(label) {
+      setStatus('正在请求 ' + label + ' ...');
+    }
+
+    function setStatus(message) {
+      document.getElementById('statusLine').textContent = message;
     }
   </script>
 </body>

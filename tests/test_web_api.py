@@ -111,6 +111,12 @@ class WebApiTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertIn("MultiAgent Content Studio", response.text)
             self.assertIn("/api/demo", response.text)
+            self.assertIn("/api/ingest", response.text)
+            self.assertIn("/api/create", response.text)
+            self.assertIn("/api/evaluate", response.text)
+            self.assertIn("/api/export/", response.text)
+            self.assertIn("qualitySummary", response.text)
+            self.assertIn("evaluationSummary", response.text)
 
 
 if __name__ == "__main__":

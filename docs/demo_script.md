@@ -67,9 +67,11 @@
 
 讲解要点：
 
-- 页面提供 `release-info`、`doctor` 和 `/api/demo` 的按钮。
+- 页面提供 `release-info`、`doctor`、一键 `/api/demo` 和完整工作流按钮。
+- 如果想展示拆分链路，按顺序点击 `Ingest`、`Create`、`Status`、`Export Markdown`、`Evaluate`。
+- 右侧摘要卡会展示 `task_id`、任务状态、质量评分和 evaluation 通过数。
 - Web demo 默认使用 local deterministic 路径，不依赖真实模型，避免现场网络或 key 问题。
-- API 路径也支持 ingest、create、status、export 和 evaluate。
+- API 路径也支持 ingest、create、status、export 和 evaluate，方便说明前后端分层。
 
 ## 7. 收尾说明
 
