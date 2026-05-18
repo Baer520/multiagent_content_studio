@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import argparse
 from dataclasses import asdict
 from pathlib import Path
+import socket
+import sys
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
@@ -367,10 +370,28 @@ def _dashboard_html() -> str:
 </html>"""
 
 
-def main() -> None:
+def _assert_port_available(host: str, port: int) -> None:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        try:
+            sock.bind((host, port))
+        except OSError as exc:
+            print(
+                f"端口 {host}:{port} 已被占用。请直接打开已有服务，或使用 --port 指定其他端口，例如 --port 8001。",
+                file=sys.stderr,
+            )
+            raise SystemExit(1) from exc
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(prog="studio-web")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8000)
+    args = parser.parse_args(argv)
+    _assert_port_available(args.host, args.port)
+
     import uvicorn
 
-    uvicorn.run("studio.web.main:app", host="127.0.0.1", port=8000, reload=False)
+    uvicorn.run("studio.web.main:app", host=args.host, port=args.port, reload=False)
 
 
 if __name__ == "__main__":

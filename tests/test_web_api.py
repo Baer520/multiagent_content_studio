@@ -1,11 +1,15 @@
+import contextlib
+import io
 import json
+import socket
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from studio.web.main import create_app
+from studio.web.main import create_app, main as web_main
 
 
 def _write_demo_files(root: Path) -> tuple[Path, Path]:
@@ -117,6 +121,35 @@ class WebApiTests(unittest.TestCase):
             self.assertIn("/api/export/", response.text)
             self.assertIn("qualitySummary", response.text)
             self.assertIn("evaluationSummary", response.text)
+
+    def test_web_main_accepts_custom_port(self):
+        with patch("uvicorn.run") as run:
+            web_main(["--host", "127.0.0.1", "--port", "8001"])
+
+        run.assert_called_once_with(
+            "studio.web.main:app",
+            host="127.0.0.1",
+            port=8001,
+            reload=False,
+        )
+
+    def test_web_main_reports_port_in_use_before_uvicorn(self):
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        sock.listen()
+        port = sock.getsockname()[1]
+        try:
+            with patch("uvicorn.run") as run:
+                stderr = io.StringIO()
+                with contextlib.redirect_stderr(stderr):
+                    with self.assertRaises(SystemExit) as raised:
+                        web_main(["--host", "127.0.0.1", "--port", str(port)])
+        finally:
+            sock.close()
+
+        self.assertEqual(raised.exception.code, 1)
+        self.assertIn("--port 8001", stderr.getvalue())
+        run.assert_not_called()
 
 
 if __name__ == "__main__":

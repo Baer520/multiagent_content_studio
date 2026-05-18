@@ -65,6 +65,12 @@
 
 打开 `http://127.0.0.1:8000`。
 
+如果提示 8000 端口已被占用，说明已有 Web Demo 在运行，可以直接打开当前页面；或者换一个端口：
+
+```powershell
+.venv\Scripts\python.exe -m studio.web.main --port 8001
+```
+
 讲解要点：
 
 - 页面提供 `release-info`、`doctor`、一键 `/api/demo` 和完整工作流按钮。

@@ -20,6 +20,8 @@
 
 Web Demo 启动后访问 `http://127.0.0.1:8000`。页面默认走 local deterministic 路径，不需要 API key，也不依赖真实 Milvus；真实 Milvus、DeepSeek/Qwen/豆包、LangSmith 和 MCP server 都保留为 `.env` opt-in 高级演示。项目讲解稿见 `docs/portfolio_story.md`，5-8 分钟演示脚本见 `docs/demo_script.md`。
 
+如果 8000 端口已被占用，可以直接使用已有页面，或改用 `.venv\Scripts\python.exe -m studio.web.main --port 8001` 启动第二个实例。
+
 ## 当前能力
 
 1. 使用 LangChain document loaders 加载本地 Markdown / TXT / PDF 文档。
