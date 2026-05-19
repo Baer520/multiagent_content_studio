@@ -4,6 +4,7 @@ import json
 import socket
 import tempfile
 import unittest
+import os
 from pathlib import Path
 from unittest.mock import patch
 
@@ -54,6 +55,45 @@ class WebApiTests(unittest.TestCase):
             self.assertIn("version", release.json())
             self.assertEqual(doctor.status_code, 200)
             self.assertEqual(doctor.json()["status"], "ok")
+
+    def test_web_demo_defaults_to_safe_local_mode(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = create_app(root_dir=Path(tmp))
+            client = TestClient(app)
+
+            health = client.get("/api/health").json()
+
+            self.assertTrue(health["safe_mode"])
+            self.assertEqual(health["active_modes"]["model_provider"], "local")
+
+    def test_web_demo_can_use_dotenv_when_safe_mode_disabled(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".env").write_text(
+                "\n".join(
+                    [
+                        "WEB_DEMO_SAFE_MODE=false",
+                        "MODEL_PROVIDER=deepseek",
+                        "DEEPSEEK_MODEL_NAME=deepseek-chat",
+                        "DEEPSEEK_BASE_URL=https://deepseek.example/v1",
+                        "DEEPSEEK_API_KEY=test-key",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            previous_cwd = Path.cwd()
+            os.chdir(root)
+            try:
+                app = create_app(root_dir=root)
+                client = TestClient(app)
+                health = client.get("/api/health").json()
+                doctor = client.get("/api/doctor").json()
+            finally:
+                os.chdir(previous_cwd)
+
+            self.assertFalse(health["safe_mode"])
+            self.assertEqual(health["active_modes"]["model_provider"], "deepseek")
+            self.assertEqual(doctor["status"], "ok")
 
     def test_demo_endpoint_returns_metadata_only_summary(self):
         with tempfile.TemporaryDirectory() as tmp:

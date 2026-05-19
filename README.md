@@ -22,6 +22,8 @@ Web Demo 启动后访问 `http://127.0.0.1:8000`。页面默认走 local determi
 
 如果 8000 端口已被占用，可以直接使用已有页面，或改用 `.venv\Scripts\python.exe -m studio.web.main --port 8001` 启动第二个实例。
 
+Web Demo 默认启用 `WEB_DEMO_SAFE_MODE=true`，会强制使用 local writer、rules critic 和 local vector store。若要让页面读取 `.env` 中的 `MODEL_PROVIDER=deepseek|qwen|doubao`，设置 `WEB_DEMO_SAFE_MODE=false` 并重启 Web 服务。
+
 Web 页面支持上传 `.md`、`.txt`、`.pdf`，上传后会自动更新 `Docs Path`。可以用 `Queue Ingest` 展示任务队列，再继续点击 `Create`、`Export` 和 `Evaluate` 演示完整 RAG 工作流。部署说明见 `docs/deployment.md`，演示视频脚本见 `docs/demo_video_script.md`。
 
 ## 当前能力

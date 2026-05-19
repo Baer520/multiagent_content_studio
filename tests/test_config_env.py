@@ -247,6 +247,16 @@ class ConfigEnvTests(unittest.TestCase):
             self.assertEqual(config.langsmith_dataset_name, "env-dataset")
             self.assertEqual(config.langsmith_endpoint, "https://env.example/api")
 
+    def test_web_demo_safe_mode_can_be_read_from_env(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".env").write_text("WEB_DEMO_SAFE_MODE=false\n", encoding="utf-8")
+            with patch.dict(os.environ, {}, clear=True):
+                with patch("pathlib.Path.cwd", return_value=root):
+                    config = StudioConfig.default()
+
+            self.assertFalse(config.web_demo_safe_mode)
+
     def test_external_service_settings_are_unset_without_env(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

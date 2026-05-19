@@ -93,16 +93,10 @@ def create_app(root_dir: str | Path | None = None) -> FastAPI:
     app.state.job_queue = WebJobQueue()
 
     def config() -> StudioConfig:
-        return StudioConfig(
-            root_dir=root,
-            index_dir=root / "data" / "indexes",
-            runs_dir=root / "data" / "runs",
-            vector_store_backend="local",
-            model_provider="local",
-            critic_provider="rules",
-            graph_mode="mvp",
-            trace_mode="metadata_only",
-        )
+        configured = StudioConfig.default()
+        if not configured.web_demo_safe_mode:
+            return configured
+        return _safe_demo_config(root, configured.web_demo_safe_mode)
 
     def studio() -> ContentStudio:
         return ContentStudio(config())
@@ -113,13 +107,21 @@ def create_app(root_dir: str | Path | None = None) -> FastAPI:
 
     @app.get("/api/health")
     def health() -> dict[str, object]:
+        active = config()
         return {
             "status": "ok",
             "version": __version__,
+            "safe_mode": active.web_demo_safe_mode,
             "default_modes": {
                 "model_provider": "local",
                 "critic_provider": "rules",
                 "graph_mode": "mvp",
+            },
+            "active_modes": {
+                "model_provider": active.model_provider,
+                "critic_provider": active.critic_provider,
+                "graph_mode": active.graph_mode,
+                "vector_store_backend": active.vector_store_backend,
             },
         }
 
@@ -244,6 +246,20 @@ def create_app(root_dir: str | Path | None = None) -> FastAPI:
     return app
 
 
+def _safe_demo_config(root: Path, safe_mode: bool) -> StudioConfig:
+    return StudioConfig(
+        root_dir=root,
+        index_dir=root / "data" / "indexes",
+        runs_dir=root / "data" / "runs",
+        vector_store_backend="local",
+        model_provider="local",
+        critic_provider="rules",
+        graph_mode="mvp",
+        trace_mode="metadata_only",
+        web_demo_safe_mode=safe_mode,
+    )
+
+
 app = create_app()
 
 
@@ -300,10 +316,10 @@ def _dashboard_html() -> str:
     <section class="grid">
       <div class="card">
         <h2>发布与配置</h2>
-        <p>先确认版本和配置，再运行本地 deterministic 演示链路。</p>
+        <p>先确认版本和配置。默认 safe mode 会强制 local；设置 WEB_DEMO_SAFE_MODE=false 后读取 .env。</p>
         <div class="actions">
-          <button onclick="callApi('/api/release-info')">Release Info</button>
-          <button class="secondary" onclick="callApi('/api/doctor')">Doctor</button>
+          <button onclick="loadReleaseInfo()">Release Info</button>
+          <button class="secondary" onclick="loadDoctor()">Doctor</button>
         </div>
       </div>
       <div class="card workflow">
@@ -333,6 +349,7 @@ def _dashboard_html() -> str:
       <div class="metric"><span>Task</span><strong id="taskMetric">-</strong></div>
       <div class="metric"><span>Job</span><strong id="jobMetric">-</strong></div>
       <div class="metric"><span>Status</span><strong id="statusMetric">-</strong></div>
+      <div class="metric"><span>Provider</span><strong id="providerMetric">-</strong></div>
       <div class="metric"><span>Quality</span><strong id="qualitySummary">-</strong></div>
       <div class="metric"><span>Evaluation</span><strong id="evaluationSummary">-</strong></div>
     </section>
@@ -349,6 +366,23 @@ def _dashboard_html() -> str:
       setBusy(path);
       const response = await fetch(path);
       await showResponse(response);
+    }
+
+    async function loadReleaseInfo() {
+      await callApi('/api/release-info');
+      await refreshHealth();
+    }
+
+    async function loadDoctor() {
+      await callApi('/api/doctor');
+      await refreshHealth();
+    }
+
+    async function refreshHealth() {
+      const response = await fetch('/api/health');
+      const payload = await response.json();
+      document.getElementById('providerMetric').textContent = payload.active_modes?.model_provider || '-';
+      setStatus(payload.safe_mode ? 'Safe mode: local deterministic。' : 'Safe mode 已关闭，正在读取 .env 配置。');
     }
 
     async function runDemo() {

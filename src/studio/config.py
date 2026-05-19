@@ -53,6 +53,7 @@ class StudioConfig:
     model_routing_mode: str = "global"
     model_routing_config: Path | None = None
     model_providers: dict[str, ModelProviderConfig] | None = None
+    web_demo_safe_mode: bool = True
 
     @classmethod
     def default(cls) -> "StudioConfig":
@@ -115,6 +116,7 @@ class StudioConfig:
             reranker_candidate_multiplier=int(_get_config(values, "RERANKER_CANDIDATE_MULTIPLIER", "3")),
             model_routing_mode=_get_config(values, "MODEL_ROUTING_MODE", "global"),
             model_routing_config=root / _get_config(values, "MODEL_ROUTING_CONFIG", "config/models.yaml"),
+            web_demo_safe_mode=_get_bool_config(values, "WEB_DEMO_SAFE_MODE", True),
             model_providers={
                 "deepseek": ModelProviderConfig(
                     base_url=_get_optional_config(values, "DEEPSEEK_BASE_URL"),
