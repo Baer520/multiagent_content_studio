@@ -44,3 +44,5 @@ Thumbs.db
 # LangChain/LangSmith local traces or caches
 .langchain/
 .langsmith/
+
+PRD.md
