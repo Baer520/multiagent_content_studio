@@ -146,7 +146,7 @@ class LangSmithEvaluationSink:
             client = self.client or self._build_client()
             client.create_dataset(
                 dataset_name=self.dataset_name,
-                description="Metadata-only RAG evaluation report from MultiAgent Content Studio.",
+                description="Metadata-only RAG evaluation report from Agentic RAG Content Studio.",
                 metadata=_report_metadata(report),
             )
             for case in getattr(report, "case_results", []):

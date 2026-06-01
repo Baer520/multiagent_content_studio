@@ -1,4 +1,4 @@
-# MultiAgent Content Studio
+# Agentic RAG Content Studio
 
 一个面向个人作品集展示的 Agentic RAG 工程项目。项目重点不是“调用一次大模型生成文章”，而是把文档接入、向量检索、引用校验、质量评估、可观测性和 Web Demo 串成一条可运行、可解释、可回归的 AI 应用链路。
 

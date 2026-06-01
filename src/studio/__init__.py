@@ -1,4 +1,4 @@
-"""MultiAgent Content Studio."""
+"""Agentic RAG Content Studio."""
 
 __all__ = ["__version__"]
 

@@ -5,7 +5,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-Write-Host "Starting MultiAgent Content Studio Web Demo..."
+Write-Host "Starting Agentic RAG Content Studio Web Demo..."
 Write-Host "Host: $HostAddress"
 Write-Host "Port: $Port"
 

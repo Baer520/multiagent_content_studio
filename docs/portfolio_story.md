@@ -1,8 +1,8 @@
-# 作品集说明：MultiAgent Content Studio
+# 作品集说明：Agentic RAG Content Studio
 
 ## 项目定位
 
-MultiAgent Content Studio 是一个面向内容创作场景的 Agentic RAG 工程项目。它不是只演示“调用一次大模型生成文章”，而是把真实 RAG 系统里容易被忽略的工程环节串起来：文档接入、PDF 解析报告、向量检索、citation 校验、质量评分、评估报告、metadata-only trace、模型 provider fallback 和发布前配置诊断。
+Agentic RAG Content Studio 是一个面向内容创作场景的 Agentic RAG 工程项目。它不是只演示“调用一次大模型生成文章”，而是把真实 RAG 系统里容易被忽略的工程环节串起来：文档接入、PDF 解析报告、向量检索、citation 校验、质量评分、评估报告、metadata-only trace、模型 provider fallback 和发布前配置诊断。
 
 这个项目适合作为个人作品集展示，因为它覆盖了 AI 应用从原型到内部 Alpha 的完整路径：能本地离线跑通，也能 opt-in 接入 Milvus、BGE、DeepSeek/Qwen/豆包、LangSmith 和 MCP metadata 工具。
 

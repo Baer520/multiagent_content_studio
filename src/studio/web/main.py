@@ -89,11 +89,11 @@ class WebJobQueue:
 
 def create_app(root_dir: str | Path | None = None) -> FastAPI:
     root = Path(root_dir) if root_dir is not None else Path.cwd()
-    app = FastAPI(title="MultiAgent Content Studio Portfolio Demo", version=__version__)
+    app = FastAPI(title="Agentic RAG Content Studio Portfolio Demo", version=__version__)
     app.state.job_queue = WebJobQueue()
 
     def config() -> StudioConfig:
-        configured = StudioConfig.default()
+        configured = StudioConfig.default(root)
         if not configured.web_demo_safe_mode:
             return configured
         return _safe_demo_config(root, configured.web_demo_safe_mode)
@@ -282,7 +282,7 @@ def _dashboard_html() -> str:
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MultiAgent Content Studio</title>
+  <title>Agentic RAG Content Studio</title>
   <style>
     :root { color-scheme: light; font-family: Inter, "Segoe UI", sans-serif; }
     body { margin: 0; background: #f6f7f9; color: #18202f; }
@@ -309,7 +309,7 @@ def _dashboard_html() -> str:
 </head>
 <body>
   <header>
-    <h1>MultiAgent Content Studio</h1>
+    <h1>Agentic RAG Content Studio</h1>
     <p>面向作品集展示的 Agentic RAG 内容工作流：配置诊断、文档索引、引用生成、质量评分、导出与评估报告。</p>
   </header>
   <main>

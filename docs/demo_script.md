@@ -6,7 +6,7 @@
 
 一句话介绍：
 
-> MultiAgent Content Studio 是一个 Agentic RAG 内容创作系统，重点展示文档接入、向量检索、引用校验、质量评估、评估报告和 metadata-only 安全边界。
+> Agentic RAG Content Studio 是一个 Agentic RAG 内容创作系统，重点展示文档接入、向量检索、引用校验、质量评估、评估报告和 metadata-only 安全边界。
 
 强调它不是单纯的 prompt demo，而是工程化 AI 应用。
 

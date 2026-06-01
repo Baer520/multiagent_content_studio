@@ -1,6 +1,6 @@
-# MultiAgent Content Studio Agent 说明
+# Agentic RAG Content Studio Agent 说明
 
-本文档说明 MultiAgent Content Studio 中 Agent 的职责边界、工作流、状态模型、工具调用约束和开发规范。它面向后续实现者，用来避免把 RAG、Agent、工具调用和模型路由混在一起做。
+本文档说明 Agentic RAG Content Studio 中 Agent 的职责边界、工作流、状态模型、工具调用约束和开发规范。它面向后续实现者，用来避免把 RAG、Agent、工具调用和模型路由混在一起做。
 
 ## 1. 设计原则
 

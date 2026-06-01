@@ -96,8 +96,8 @@ LangSmith evaluation sending is disabled by default. To validate it manually:
 TRACE_MODE=metadata_only
 LANGSMITH_EVALUATION=true
 LANGSMITH_API_KEY=
-LANGSMITH_DATASET_NAME=multiagent-content-studio-golden
-LANGSMITH_PROJECT=multiagent-content-studio
+LANGSMITH_DATASET_NAME=agentic-rag-content-studio-golden
+LANGSMITH_PROJECT=agentic-rag-content-studio
 ```
 
 Run:

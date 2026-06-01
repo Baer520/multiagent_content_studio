@@ -1,5 +1,5 @@
 [project]
-name = "multiagent-content-studio"
+name = "agentic-rag-content-studio"
 version = "0.3.0"
 description = "Agentic RAG content studio based on LangChain/LangGraph design."
 readme = "README.md"

@@ -40,6 +40,13 @@ def _write_demo_files(root: Path) -> tuple[Path, Path]:
 
 
 class WebApiTests(unittest.TestCase):
+    def setUp(self):
+        self._env_patch = patch.dict(os.environ, {}, clear=True)
+        self._env_patch.start()
+
+    def tearDown(self):
+        self._env_patch.stop()
+
     def test_health_release_and_doctor_endpoints(self):
         with tempfile.TemporaryDirectory() as tmp:
             app = create_app(root_dir=Path(tmp))
@@ -153,7 +160,7 @@ class WebApiTests(unittest.TestCase):
             response = client.get("/")
 
             self.assertEqual(response.status_code, 200)
-            self.assertIn("MultiAgent Content Studio", response.text)
+            self.assertIn("Agentic RAG Content Studio", response.text)
             self.assertIn("/api/demo", response.text)
             self.assertIn("/api/ingest", response.text)
             self.assertIn("/api/create", response.text)

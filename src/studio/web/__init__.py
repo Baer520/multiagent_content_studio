@@ -1,1 +1,1 @@
-"""FastAPI portfolio demo for MultiAgent Content Studio."""
+"""FastAPI portfolio demo for Agentic RAG Content Studio."""

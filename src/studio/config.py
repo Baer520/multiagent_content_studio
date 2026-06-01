@@ -34,8 +34,8 @@ class StudioConfig:
     langsmith_tracing: bool = False
     langsmith_evaluation: bool = False
     langsmith_api_key: str | None = None
-    langsmith_project: str = "multiagent-content-studio"
-    langsmith_dataset_name: str = "multiagent-content-studio-golden"
+    langsmith_project: str = "agentic-rag-content-studio"
+    langsmith_dataset_name: str = "agentic-rag-content-studio-golden"
     langsmith_endpoint: str | None = None
     graph_mode: str = "mvp"
     max_retrieval_iterations: int = 2
@@ -56,8 +56,8 @@ class StudioConfig:
     web_demo_safe_mode: bool = True
 
     @classmethod
-    def default(cls) -> "StudioConfig":
-        root = Path.cwd()
+    def default(cls, root_dir: str | Path | None = None) -> "StudioConfig":
+        root = Path(root_dir) if root_dir is not None else Path.cwd()
         values = _load_dotenv(root / ".env") | os.environ
         return cls(
             root_dir=root,
@@ -82,11 +82,11 @@ class StudioConfig:
             langsmith_tracing=_get_bool_config(values, "LANGSMITH_TRACING", False),
             langsmith_evaluation=_get_bool_config(values, "LANGSMITH_EVALUATION", False),
             langsmith_api_key=_get_optional_config(values, "LANGSMITH_API_KEY"),
-            langsmith_project=_get_config(values, "LANGSMITH_PROJECT", "multiagent-content-studio"),
+            langsmith_project=_get_config(values, "LANGSMITH_PROJECT", "agentic-rag-content-studio"),
             langsmith_dataset_name=_get_config(
                 values,
                 "LANGSMITH_DATASET_NAME",
-                "multiagent-content-studio-golden",
+                "agentic-rag-content-studio-golden",
             ),
             langsmith_endpoint=_get_optional_config(values, "LANGSMITH_ENDPOINT"),
             graph_mode=_get_config(values, "GRAPH_MODE", "mvp"),

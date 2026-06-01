@@ -1,6 +1,8 @@
 import tempfile
 import unittest
+import os
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -8,6 +10,13 @@ from studio.web.main import create_app
 
 
 class WebUploadQueueTests(unittest.TestCase):
+    def setUp(self):
+        self._env_patch = patch.dict(os.environ, {}, clear=True)
+        self._env_patch.start()
+
+    def tearDown(self):
+        self._env_patch.stop()
+
     def test_upload_markdown_files_returns_saved_docs_path(self):
         with tempfile.TemporaryDirectory() as tmp:
             client = TestClient(create_app(root_dir=Path(tmp)))

@@ -1059,7 +1059,7 @@ wheels = [
 ]
 
 [[package]]
-name = "multiagent-content-studio"
+name = "agentic-rag-content-studio"
 version = "0.3.0"
 source = { editable = "." }
 dependencies = [
